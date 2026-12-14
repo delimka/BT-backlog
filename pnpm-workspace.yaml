@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - scripts
+
+# @swc/core ships its native binary as an optional dependency; its install script only re-checks it.
+allowBuilds:
+  '@swc/core': false
