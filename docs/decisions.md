@@ -41,11 +41,49 @@ not before.
   expresses check constraints only through raw SQL migrations anyway; Drizzle Kit generates forward migrations
   only; TypeORM relies on decorators and runtime reflection for entities, which hides the SQL the tests must
   check. Kysely is not installed yet: task 001 needs only `SELECT 1`, which `pg` does directly.
+- **`kysely` 0.29.9** (task 002, MIT, no dependencies). The newest stable release; 0.30 is in beta. It is an ES
+  module only; the CommonJS API loads it through Node 24's `require(esm)`. Migrations import `Migrator` from
+  `kysely/migration`. The client uses Kysely's `CamelCasePlugin`: SQL and migrations use snake_case, TypeScript
+  uses camelCase.
 - **`pg` 8.23.1**: PostgreSQL driver for Node.js (MIT). Used by the API health check and later by Kysely. Every
   connection and query has a 2 second timeout (`DATABASE_TIMEOUT_MS`).
 - **PostgreSQL 17.12** in Docker (`postgres:17.12-alpine`). Version 17 keeps the standard data volume path;
   the port is published on `127.0.0.1` only, on host port 5433 by default, because 5432 is often taken by a
   locally installed PostgreSQL.
+
+## Data model (task 002)
+
+- **Migrations** are TypeScript files in `apps/api/src/database/migrations/` with raw SQL, listed in order in
+  `migrator.ts` (no file scanning, so the build and the tests load the same list). `pnpm db:migrate` applies them;
+  `down` rolls back the latest; `rebuild --confirm` rolls back all and applies them again. An applied migration is
+  never edited; value lists are written out in the migration, not imported, so a later code change cannot alter
+  an old migration.
+- **Ids** are `bigint` identity columns. `pg` returns `bigint` as a string, so ids are strings in TypeScript.
+- **Department and role**: the five departments and twelve roles are the folders and role files of the studio's
+  `.claude/agents/` on 2026-12-14. A `roles (department, name)` table holds the pairs; `tasks (department, role)`
+  is a foreign key to it, so a role outside its department is rejected by the database, and `tasks.department` also
+  has its own check. `src/database/vocabulary.ts` repeats the lists for TypeScript; a test compares both. A new
+  role or department needs a migration.
+- **Priority** is `high`, `medium` (default) or `low`. The PRD names the field without values; three levels are
+  enough to sort a personal backlog and read better than numbers.
+- **Position** is a non-negative integer, unique per project. The constraint is deferrable, so a reorder (task
+  003) can move several tasks inside one transaction. New tasks go to the end; the project row is locked while the
+  position is chosen.
+- **Imported tasks** keep their source markdown path in `tasks.source_file` (unique), which task 005 uses to skip
+  files it has already imported.
+- **Handoff**: one row per task (the current state, as in the task files), replaced on each save.
+- **Runs** store the start provider and the current provider (they differ after a switch), the permission
+  profile name, `running`/`succeeded`/`failed`/`cancelled`, times, final message and commit hashes (`text[]`). A
+  partial unique index allows one running run per task. Run folder and JSONL path come with task 006.
+- **Run events**: primary key `(run_id, sequence)`; inserts use `ON CONFLICT DO NOTHING`, so reading a JSONL file
+  again stores nothing twice. `schema_version` is text and `payload` is `jsonb` as written by the runtime: the
+  event schema belongs to the runtime (runtime task 018), so no event fields are defined here.
+- **Approvals**: a check constraint makes a decision, a non-empty comment and the decision time appear together;
+  a decided request cannot be decided again (the update only matches undecided rows).
+- **Timestamps** come from the database clock (`now()`), also for finish and decision times: the host clock can be
+  behind the database container's, which broke a `finished_at >= started_at` check in a test.
+- Deleting a project, task or run that has history is refused (`ON DELETE RESTRICT`); handoffs and run events are
+  deleted with their task or run.
 
 ## API (`apps/api`)
 
@@ -89,6 +127,8 @@ not before.
   optional dependency and the script only re-checks it.
 - API and script tests run against the real Docker database, not a mock. They need `docker compose up -d db`.
   Without `.env` or a running database they fail (never skip) with one message that says what to start.
+  Database tests create their own database with a random name (`bt_backlog_test_*`), migrate it and drop it at the
+  end, so test files run in parallel and never touch the main database.
 - End-to-end tests will use Playwright (studio stack); it is added with the first E2E task, not before.
 
 ## Lint

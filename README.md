@@ -4,8 +4,9 @@ I run AI coding agents (Claude Code and Codex) on my own PC. Their tasks, handof
 over markdown files and terminal windows. This app is meant to put them in one place: a backlog of tasks, a live
 view of a running agent, the handoff it leaves, and the approvals I have to decide.
 
-Right now it is only the skeleton: a Next.js page that shows whether the API and the database are up, a NestJS
-API with a health check, PostgreSQL in Docker, and backup and restore scripts.
+Right now it is the skeleton and the data model: a Next.js page that shows whether the API and the database are
+up, a NestJS API with a health check, PostgreSQL in Docker with tables for projects, tasks, handoffs, runs, run
+events and approvals, and backup and restore scripts.
 
 ## Local only
 
@@ -30,6 +31,7 @@ Do not expose any of these ports to a network.
 cp .env.example .env        # then fill in POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB
 docker compose up -d --wait db
 pnpm install --frozen-lockfile
+pnpm db:migrate             # creates the tables
 ```
 
 `POSTGRES_PORT` defaults to 5433 so it does not clash with a locally installed PostgreSQL on 5432. `API_PORT`
@@ -59,6 +61,17 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 The API and script tests use the real database, so start it first (`docker compose up -d --wait db`).
 Without it they fail with a message that says what to start. `pnpm test` runs every package even when one
 fails, then lists the failed ones.
+
+## Database migrations
+
+```sh
+pnpm db:migrate                      # apply pending migrations to POSTGRES_DB
+pnpm db:migrate down                 # roll back the latest migration
+pnpm db:migrate rebuild --confirm    # roll back all and apply again; deletes all data
+pnpm db:migrate --database other_db  # any of the above on another database
+```
+
+Migrations live in `apps/api/src/database/migrations/`; the tests apply them to a fresh database each run.
 
 ## Backup and restore
 
