@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Approval, Database } from '../database/schema';
 import type { ApprovalDecision } from '../database/vocabulary';
 
@@ -21,7 +21,7 @@ export async function decideApproval(
 ): Promise<Approval | undefined> {
   return db
     .updateTable('approvals')
-    .set({ decision, comment, decidedAt: new Date() })
+    .set({ decision, comment, decidedAt: sql<Date>`now()` })
     .where('id', '=', id)
     .where('decision', 'is', null)
     .returningAll()

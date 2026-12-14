@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database, Run, RunEvent } from '../database/schema';
 import type { Provider, RunStatus } from '../database/vocabulary';
 
@@ -25,14 +25,14 @@ export interface RunResult {
   status: Exclude<RunStatus, 'running'>;
   finalMessage: string | null;
   commits: string[];
-  finishedAt?: Date;
 }
 
 /** Finishes a running run. Returns undefined when the run does not exist or has already finished. */
 export async function finishRun(db: Kysely<Database>, id: string, result: RunResult): Promise<Run | undefined> {
   return db
     .updateTable('runs')
-    .set({ ...result, finishedAt: result.finishedAt ?? new Date() })
+    // The database clock, like started_at: the host clock can be behind the database's.
+    .set({ ...result, finishedAt: sql<Date>`now()` })
     .where('id', '=', id)
     .where('status', '=', 'running')
     .returningAll()

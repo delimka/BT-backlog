@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database, Handoff } from '../database/schema';
 
 export interface HandoffInput {
@@ -12,7 +12,7 @@ export interface HandoffInput {
 
 /** A task has one handoff, its current state; saving replaces it. */
 export async function saveHandoff(db: Kysely<Database>, taskId: string, input: HandoffInput): Promise<Handoff> {
-  const updatedAt = new Date();
+  const updatedAt = sql<Date>`now()`;
   return db
     .insertInto('handoffs')
     .values({ taskId, ...input, updatedAt })
