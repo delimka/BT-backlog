@@ -1,8 +1,12 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Kysely } from 'kysely';
 import { Client } from 'pg';
 import { findWorkspaceRoot, loadRootEnv, readApiConfig, type ApiConfig } from '../../src/config';
 import { DATABASE_TIMEOUT_MS } from '../../src/database/database.module';
+import { createKysely } from '../../src/database/kysely';
+import type { Database } from '../../src/database/schema';
 
 export const DATABASE_SETUP_HINT =
   'Database tests need the Docker database: copy .env.example to .env, fill in the values, ' +
@@ -46,4 +50,39 @@ export async function requireTestDatabase(start: string): Promise<ApiConfig> {
     await client.end().catch(() => undefined);
   }
   return config;
+}
+
+export interface TestDatabase {
+  name: string;
+  db: Kysely<Database>;
+  /** Closes the pool and drops the database. */
+  drop(): Promise<void>;
+}
+
+async function admin(config: ApiConfig, statement: string): Promise<void> {
+  const client = new Client({ ...config.database, database: 'postgres', connectionTimeoutMillis: DATABASE_TIMEOUT_MS });
+  await client.connect();
+  try {
+    await client.query(statement);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Creates an empty, uniquely named database for one test file, so tests run against real PostgreSQL in
+ * parallel without touching the main database. The name is generated here, never taken from input.
+ */
+export async function createTestDatabase(config: ApiConfig): Promise<TestDatabase> {
+  const name = `bt_backlog_test_${randomBytes(6).toString('hex')}`;
+  await admin(config, `CREATE DATABASE ${name}`);
+  const db = createKysely({ ...config.database, database: name });
+  return {
+    name,
+    db,
+    async drop() {
+      await db.destroy();
+      await admin(config, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    },
+  };
 }

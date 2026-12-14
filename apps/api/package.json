@@ -8,12 +8,14 @@
     "dev": "pnpm build && node dist/main.js",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migrate": "pnpm build && node dist/database/migrate-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "kysely": "0.29.9",
     "nestjs-pino": "5.3.2",
     "pg": "8.23.1",
     "pino": "10.4.0",

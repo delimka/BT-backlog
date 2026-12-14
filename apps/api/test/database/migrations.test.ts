@@ -1,0 +1,77 @@
+import { sql, type Kysely } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MIGRATIONS, migrateDown, migrateToLatest, rebuild } from '../../src/database/migrator';
+import { parseArgs } from '../../src/database/migrate-args';
+import type { Database } from '../../src/database/schema';
+import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
+
+const APP_TABLES = ['approvals', 'handoffs', 'projects', 'roles', 'run_events', 'runs', 'tasks'];
+let testDb: TestDatabase;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase(await requireTestDatabase(__dirname));
+});
+
+afterAll(async () => {
+  await testDb?.drop();
+});
+
+/** Tables in the public schema without Kysely's own bookkeeping tables. */
+async function appTables(db: Kysely<Database>): Promise<string[]> {
+  const { rows } = await sql<{ name: string }>`
+    SELECT table_name AS name FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name NOT LIKE 'kysely_%' ORDER BY table_name
+  `.execute(db);
+  return rows.map((row) => row.name);
+}
+
+describe('migrations', () => {
+  it('apply to an empty database', async () => {
+    expect(await appTables(testDb.db)).toEqual([]);
+    expect(await migrateToLatest(testDb.db)).toEqual(Object.keys(MIGRATIONS).map((name) => `applied ${name}`));
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+  });
+
+  it('do nothing when already at the latest version', async () => {
+    expect(await migrateToLatest(testDb.db)).toEqual([]);
+  });
+
+  it('roll back to an empty schema and apply again', async () => {
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0001_initial']);
+    expect(await appTables(testDb.db)).toEqual([]);
+    await migrateToLatest(testDb.db);
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+  });
+
+  it('rebuild drops the data and recreates every table', async () => {
+    await testDb.db.insertInto('projects').values({ name: 'Rebuild', repositoryPath: 'C:/dev/rebuild' }).execute();
+    expect(await rebuild(testDb.db)).toEqual(['rolled back 0001_initial', 'applied 0001_initial']);
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+    expect(await testDb.db.selectFrom('projects').selectAll().execute()).toEqual([]);
+  });
+});
+
+describe('migrate command arguments', () => {
+  it('defaults to latest on the .env database', () => {
+    expect(parseArgs([])).toEqual({ command: 'latest', database: undefined, confirmed: false });
+  });
+
+  it('accepts down and a target database', () => {
+    expect(parseArgs(['--', 'down', '--database', 'backlog_copy'])).toEqual({
+      command: 'down',
+      database: 'backlog_copy',
+      confirmed: false,
+    });
+  });
+
+  it('refuses rebuild without --confirm', () => {
+    expect(() => parseArgs(['rebuild'])).toThrow('--confirm');
+    expect(parseArgs(['rebuild', '--confirm']).command).toBe('rebuild');
+  });
+
+  it('rejects unknown arguments and unsafe database names', () => {
+    expect(() => parseArgs(['sideways'])).toThrow('Unknown argument: sideways');
+    expect(() => parseArgs(['--database', 'x; DROP DATABASE y'])).toThrow('--database');
+    expect(() => parseArgs(['--database'])).toThrow('--database');
+  });
+});
