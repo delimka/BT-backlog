@@ -25,18 +25,32 @@ async function appTables(db: Kysely<Database>): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
+async function columnExists(db: Kysely<Database>, table: string, column: string): Promise<boolean> {
+  const { rows } = await sql<{ count: string }>`
+    SELECT count(*) AS count FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = ${table} AND column_name = ${column}
+  `.execute(db);
+  return rows[0]?.count === '1';
+}
+
 describe('migrations', () => {
   it('apply to an empty database', async () => {
     expect(await appTables(testDb.db)).toEqual([]);
     expect(await migrateToLatest(testDb.db)).toEqual(Object.keys(MIGRATIONS).map((name) => `applied ${name}`));
     expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+    expect(await columnExists(testDb.db, 'tasks', 'status_changed_at')).toBe(true);
+    expect(await columnExists(testDb.db, 'projects', 'cancelled_at')).toBe(true);
   });
 
   it('do nothing when already at the latest version', async () => {
     expect(await migrateToLatest(testDb.db)).toEqual([]);
   });
 
-  it('roll back to an empty schema and apply again', async () => {
+  it('roll back one at a time to an empty schema and apply again', async () => {
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0002_backlog_times']);
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+    expect(await columnExists(testDb.db, 'tasks', 'status_changed_at')).toBe(false);
+    expect(await columnExists(testDb.db, 'projects', 'cancelled_at')).toBe(false);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0001_initial']);
     expect(await appTables(testDb.db)).toEqual([]);
     await migrateToLatest(testDb.db);
@@ -45,7 +59,12 @@ describe('migrations', () => {
 
   it('rebuild drops the data and recreates every table', async () => {
     await testDb.db.insertInto('projects').values({ name: 'Rebuild', repositoryPath: 'C:/dev/rebuild' }).execute();
-    expect(await rebuild(testDb.db)).toEqual(['rolled back 0001_initial', 'applied 0001_initial']);
+    expect(await rebuild(testDb.db)).toEqual([
+      'rolled back 0002_backlog_times',
+      'rolled back 0001_initial',
+      'applied 0001_initial',
+      'applied 0002_backlog_times',
+    ]);
     expect(await appTables(testDb.db)).toEqual(APP_TABLES);
     expect(await testDb.db.selectFrom('projects').selectAll().execute()).toEqual([]);
   });

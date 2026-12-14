@@ -205,3 +205,55 @@ describe('approvals', () => {
     ).rejects.toThrow(/approvals_decision_check/);
   });
 });
+
+describe('times set by the database clock (migration 0002)', () => {
+  async function updateTask(id: string, assignment: ReturnType<typeof sql>) {
+    const { rows } = await sql<{ updatedIsNow: boolean; statusChangedIsNow: boolean; statusChangedAt: Date }>`
+      UPDATE tasks SET ${assignment} WHERE id = ${id}
+      RETURNING updated_at = now() AS updated_is_now, status_changed_at = now() AS status_changed_is_now,
+        status_changed_at
+    `.execute(testDb.db);
+    const row = rows[0];
+    if (row === undefined) throw new Error('task not updated');
+    return row;
+  }
+
+  it('overwrites a host time written to tasks.updated_at or projects.updated_at', async () => {
+    const id = await anyTaskId();
+    const task = await updateTask(id, sql`updated_at = '2000-01-01T00:00:00Z'`);
+    expect(task.updatedIsNow).toBe(true);
+    const { rows } = await sql<{ isNow: boolean }>`
+      UPDATE projects SET updated_at = '2000-01-01T00:00:00Z' WHERE id = ${projectId} RETURNING updated_at = now() AS is_now
+    `.execute(testDb.db);
+    expect(rows[0]?.isNow).toBe(true);
+  });
+
+  it('sets status_changed_at on insert, ignoring a value from the caller', async () => {
+    position += 1;
+    const { rows } = await sql<{ isNow: boolean }>`
+      INSERT INTO tasks (project_id, title, department, role, position, status_changed_at)
+      VALUES (${projectId}, 'Clock', 'management', 'cto', ${position}, '2000-01-01T00:00:00Z')
+      RETURNING status_changed_at = now() AS is_now
+    `.execute(testDb.db);
+    expect(rows[0]?.isNow).toBe(true);
+  });
+
+  it('moves status_changed_at only when the status changes', async () => {
+    const id = await anyTaskId();
+    await updateTask(id, sql`status = 'todo'`);
+    const before = await updateTask(id, sql`status = 'review'`);
+    expect(before.statusChangedIsNow).toBe(true);
+
+    const titleEdit = await updateTask(id, sql`title = 'Renamed'`);
+    expect(titleEdit.updatedIsNow).toBe(true);
+    expect(titleEdit.statusChangedIsNow).toBe(false);
+    expect(titleEdit.statusChangedAt).toEqual(before.statusChangedAt);
+
+    const sameStatus = await updateTask(id, sql`status = 'review', status_changed_at = '2000-01-01T00:00:00Z'`);
+    expect(sameStatus.statusChangedAt).toEqual(before.statusChangedAt);
+
+    const changed = await updateTask(id, sql`status = 'done'`);
+    expect(changed.statusChangedIsNow).toBe(true);
+    expect(changed.statusChangedAt.getTime()).toBeGreaterThan(before.statusChangedAt.getTime());
+  });
+});

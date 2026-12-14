@@ -8,12 +8,17 @@ import type { ApprovalDecision, Department, Provider, Role, RunStatus, TaskPrior
 
 type Id = ColumnType<string, never, never>;
 type CreatedAt = ColumnType<Date, Date | undefined, never>;
-type UpdatedAt = ColumnType<Date, Date | undefined, Date>;
+/** Set by a database trigger on every update (migration 0002), so callers never write a host time. */
+type UpdatedAt = ColumnType<Date, never, never>;
+/** Handoffs are saved by an upsert that sets the time with `now()` itself (no trigger on that table). */
+type HandoffUpdatedAt = ColumnType<Date, Date | undefined, Date>;
 
 export interface ProjectsTable {
   id: Id;
   name: string;
   repositoryPath: string;
+  /** Null while the project is active. Set only with `now()`. */
+  cancelledAt: ColumnType<Date | null, never, Date | null>;
   createdAt: CreatedAt;
   updatedAt: UpdatedAt;
 }
@@ -36,6 +41,8 @@ export interface TasksTable {
   position: number;
   /** Path of the markdown file the task was imported from; null for tasks created in the app. */
   sourceFile: string | null;
+  /** When the status last changed; set by a database trigger (migration 0002). */
+  statusChangedAt: ColumnType<Date, never, never>;
   createdAt: CreatedAt;
   updatedAt: UpdatedAt;
 }
@@ -47,7 +54,7 @@ export interface HandoffsTable {
   nextSteps: Generated<string>;
   howToVerify: Generated<string>;
   openQuestions: Generated<string>;
-  updatedAt: UpdatedAt;
+  updatedAt: HandoffUpdatedAt;
   updatedBy: string;
 }
 
