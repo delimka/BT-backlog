@@ -1,0 +1,83 @@
+# bt-backlog
+
+I run AI coding agents (Claude Code and Codex) on my own PC. Their tasks, handoffs and approvals ended up spread
+over markdown files and terminal windows. This app is meant to put them in one place: a backlog of tasks, a live
+view of a running agent, the handoff it leaves, and the approvals I have to decide.
+
+Right now it is only the skeleton: a Next.js page that shows whether the API and the database are up, a NestJS
+API with a health check, PostgreSQL in Docker, and backup and restore scripts.
+
+## Local only
+
+The app has no login. It is built to run on one PC and nowhere else:
+
+- the API and the web app listen on `127.0.0.1` only;
+- the database port is published on `127.0.0.1` only;
+- the database password lives in `.env`, which Git ignores.
+
+Do not expose any of these ports to a network.
+
+## What you need
+
+- Node.js 24 (see `.nvmrc`)
+- pnpm 11 (`corepack enable` picks the version from `package.json`)
+- Docker Desktop, or another Docker engine with Compose
+
+## Setup
+
+```sh
+cp .env.example .env        # then fill in POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB
+docker compose up -d --wait db
+pnpm install --frozen-lockfile
+```
+
+`POSTGRES_PORT` defaults to 5433 so it does not clash with a locally installed PostgreSQL on 5432. `API_PORT`
+defaults to 3001. The web app runs on port 3000.
+
+## Run it
+
+In two terminals:
+
+```sh
+pnpm dev:api    # builds and starts the API on http://127.0.0.1:3001
+pnpm dev:web    # starts the web app on http://127.0.0.1:3000
+```
+
+Open http://127.0.0.1:3000. The page says whether the API and the database answer. `GET /health` on the API
+returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot be reached.
+
+## Checks
+
+| Command | What it does |
+|---|---|
+| `pnpm lint` | ESLint over the whole repository, no warnings allowed |
+| `pnpm typecheck` | TypeScript in every package |
+| `pnpm test` | Vitest in every package |
+| `pnpm check` | all three, in that order |
+
+The API and script tests use the real database, so start it first (`docker compose up -d --wait db`).
+
+## Backup and restore
+
+```sh
+pnpm db:backup                                 # writes backups/<database>-<time>.sql
+pnpm db:backup my-dump.sql                     # or to a file of your choice
+pnpm db:restore my-dump.sql --database restored_copy
+```
+
+Both run `pg_dump` and `psql` inside the database container, so you do not need a PostgreSQL client on the host.
+A restore creates the target database if it does not exist and refuses one that already has tables, so it never
+writes over live data. To replace the main database, stop the API, drop the database and restore; the restore creates it again.
+`backups/` is ignored by Git because dumps contain your task text.
+
+`scripts/test/backup-restore.test.ts` dumps a small database, restores it into an empty one and compares the
+row counts; it runs as part of `pnpm test`.
+
+## Layout
+
+```
+apps/api     NestJS API
+apps/web     Next.js web app
+scripts      backup and restore scripts and their tests
+docs         decisions.md: why each library and setup was chosen
+```
