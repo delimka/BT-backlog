@@ -110,6 +110,8 @@ importers:
         specifier: 31.3.0
         version: 31.3.0
 
+  scripts: {}
+
 packages:
 
   '@babel/code-frame@7.29.17':
