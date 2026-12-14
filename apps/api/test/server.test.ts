@@ -35,6 +35,7 @@ describe('API server', () => {
     const { baseUrl } = await start();
     const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(5000) });
     expect(response.status).toBe(200);
+    expect(response.headers.get('x-powered-by')).toBeNull();
     expect(await response.json()).toEqual({ status: 'ok', database: 'up' });
   });
 
