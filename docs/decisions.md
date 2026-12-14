@@ -8,9 +8,13 @@ their section. Every dependency is pinned to an exact version (`save-exact=true`
 - **Node.js 24.19.0** (`.nvmrc`, `engines`). The version installed on the development PC. Node 24 can run the
   TypeScript maintenance scripts directly (type stripping), and has `process.loadEnvFile`, so no `dotenv` package
   is needed.
-- **pnpm 11.22.0** (`packageManager`). Studio default. pnpm's minimum release age policy is kept: versions
-  published less than a day before installation were replaced by the previous release instead of being
-  excluded from the policy.
+- **pnpm 11.22.0** (`packageManager`). Studio default. pnpm's minimum release age policy stays on: a version
+  must be at least one day old before pnpm installs it. Where the newest release of a package was younger, the
+  previous release was pinned instead of adding an exception to the policy.
+- **`shellEmulator: true`** (`pnpm-workspace.yaml`): pnpm runs package scripts in its own cross-platform shell,
+  so a script can set an environment variable as `NAME=value command` on Windows too.
+- **`pnpm test` runs every package with `--no-bail`**: a failing package does not hide whether the others pass;
+  pnpm lists the failed packages at the end and the command still exits with an error.
 - **TypeScript 6.0.3**, strict, plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`
   (`tsconfig.base.json`). TypeScript 7 exists, but `typescript-eslint` and `eslint-config-next` support
   TypeScript below 6.1 only.
@@ -63,6 +67,11 @@ not before.
   component that calls the API from the server, so the browser never talks to the API directly and no CORS
   configuration is needed.
 - The dev and production servers bind to `127.0.0.1` (`--hostname` in `package.json`).
+- **Next.js telemetry is off.** Every script that runs `next` starts with `NEXT_TELEMETRY_DISABLED=1`, so
+  `next dev`, `next build` and `next start` send no usage data to Vercel on any machine or fresh clone; the app
+  collects nothing (PRD). Next reads the variable once at start-up, so setting it in `next.config.ts` is too late.
+  `test/telemetry.test.ts` checks the scripts and runs `next telemetry status` through pnpm. Run `next` through
+  these scripts, not with `npx next`.
 - `agentRules: false` and `experimental.agentUpgrade: false` in `next.config.ts`: `next dev` otherwise writes an
   `AGENTS.md` file with its own instructions for AI agents into the app folder.
 - Dev dependencies: `@testing-library/react` 16.3.3 and `@testing-library/dom` 10.4.2 (component tests that query
@@ -79,6 +88,7 @@ not before.
   `@swc/core`'s install script is disabled (`allowBuilds` in `pnpm-workspace.yaml`): its binary comes as an
   optional dependency and the script only re-checks it.
 - API and script tests run against the real Docker database, not a mock. They need `docker compose up -d db`.
+  Without `.env` or a running database they fail (never skip) with one message that says what to start.
 - End-to-end tests will use Playwright (studio stack); it is added with the first E2E task, not before.
 
 ## Lint

@@ -5,6 +5,7 @@ import HomePage from '../src/app/page';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 async function renderHome(fetchImpl: typeof fetch): Promise<void> {
@@ -34,5 +35,16 @@ describe('home page', () => {
     const status = screen.getByRole('status');
     expect(within(status).getByText('API not reachable.')).toBeDefined();
     expect(status.textContent).toContain('not running or not reachable');
+  });
+
+  it('shows a configuration error instead of failing when API_PORT is invalid', async () => {
+    vi.stubEnv('API_PORT', 'not-a-port');
+    const fetchImpl = vi.fn<typeof fetch>();
+    await renderHome(fetchImpl);
+    expect(screen.getByRole('heading', { level: 1, name: 'Backlog' })).toBeDefined();
+    const status = screen.getByRole('status');
+    expect(within(status).getByText('Configuration error.')).toBeDefined();
+    expect(status.textContent).toContain('API_PORT');
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

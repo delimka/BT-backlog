@@ -2,17 +2,23 @@
 export type ApiHealth =
   | { state: 'ok' }
   | { state: 'database_down' }
+  | { state: 'misconfigured' }
   | { state: 'unreachable'; reason: 'timeout' | 'no_response' | 'unexpected_response' };
 
 export const API_HEALTH_TIMEOUT_MS = 2000;
 const DEFAULT_API_PORT = 3001;
+
+/** A setting in the root .env that the web app cannot use. */
+export class ApiConfigError extends Error {
+  override name = 'ApiConfigError';
+}
 
 /** The API listens on the loopback interface only (see apps/api/src/config.ts). */
 export function apiBaseUrl(env: Record<string, string | undefined>): string {
   const raw = env.API_PORT?.trim();
   const port = raw === undefined || raw === '' ? DEFAULT_API_PORT : Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('API_PORT must be a port number between 1 and 65535');
+    throw new ApiConfigError('API_PORT must be a port number between 1 and 65535');
   }
   return `http://127.0.0.1:${port}`;
 }
@@ -57,4 +63,21 @@ export async function fetchApiHealth(
     return { state: 'database_down' };
   }
   return { state: 'unreachable', reason: 'unexpected_response' };
+}
+
+/** Health as the home page shows it. A wrong API_PORT is reported as a state, not thrown, so the page still renders. */
+export async function checkApiHealth(
+  env: Record<string, string | undefined>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ApiHealth> {
+  let baseUrl: string;
+  try {
+    baseUrl = apiBaseUrl(env);
+  } catch (error) {
+    if (error instanceof ApiConfigError) {
+      return { state: 'misconfigured' };
+    }
+    throw error;
+  }
+  return fetchApiHealth(baseUrl, fetchImpl);
 }

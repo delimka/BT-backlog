@@ -5,3 +5,6 @@ packages:
 # @swc/core ships its native binary as an optional dependency; its install script only re-checks it.
 allowBuilds:
   '@swc/core': false
+
+# Lets package scripts set environment variables as `NAME=value command` on every OS, including Windows cmd.
+shellEmulator: true

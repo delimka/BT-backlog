@@ -12,6 +12,11 @@ function describe(health: ApiHealth): { summary: string; detail: string } {
       return { summary: 'Working', detail: 'The API and the database are running.' };
     case 'database_down':
       return { summary: 'Database not reachable', detail: 'The API is running but cannot reach the database.' };
+    case 'misconfigured':
+      return {
+        summary: 'Configuration error',
+        detail: 'API_PORT in the .env file must be a port number between 1 and 65535.',
+      };
     case 'unreachable':
       return { summary: 'API not reachable', detail: UNREACHABLE_DETAIL[health.reason] };
   }

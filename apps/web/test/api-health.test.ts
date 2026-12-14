@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiBaseUrl, fetchApiHealth } from '../src/health/api-health';
+import { ApiConfigError, apiBaseUrl, fetchApiHealth } from '../src/health/api-health';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -15,7 +15,7 @@ describe('apiBaseUrl', () => {
   });
 
   it('rejects an invalid API_PORT', () => {
-    expect(() => apiBaseUrl({ API_PORT: 'abc' })).toThrow('API_PORT must be a port number');
+    expect(() => apiBaseUrl({ API_PORT: 'abc' })).toThrow(ApiConfigError);
   });
 });
 

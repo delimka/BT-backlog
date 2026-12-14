@@ -14,6 +14,7 @@ The app has no login. It is built to run on one PC and nowhere else:
 - the API and the web app listen on `127.0.0.1` only;
 - the database port is published on `127.0.0.1` only;
 - the database password lives in `.env`, which Git ignores.
+- Next.js telemetry is switched off in the web app's scripts, so nothing is sent to Vercel.
 
 Do not expose any of these ports to a network.
 
@@ -56,6 +57,8 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `pnpm check` | all three, in that order |
 
 The API and script tests use the real database, so start it first (`docker compose up -d --wait db`).
+Without it they fail with a message that says what to start. `pnpm test` runs every package even when one
+fails, then lists the failed ones.
 
 ## Backup and restore
 

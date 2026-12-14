@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -41,9 +41,26 @@ async function runScript(script: string, args: string[]): Promise<string> {
   return stdout;
 }
 
-beforeAll(async () => {
+const SETUP_HINT =
+  'Database tests need the Docker database: copy .env.example to .env, fill in the values, ' +
+  'then run `docker compose up -d --wait db`.';
+let ready = false;
+
+/** Fails the file with one clear message when .env or the database container is missing. */
+async function requireTestDatabase(): Promise<void> {
   loadRootEnv();
-  user = readDbEnv(process.env).user;
+  try {
+    user = readDbEnv(process.env).user;
+    await admin('SELECT 1');
+  } catch (error) {
+    const noEnvFile = existsSync(join(REPO_ROOT, '.env')) ? '' : ' No .env file found.';
+    throw new Error(`${SETUP_HINT}${noEnvFile} ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+beforeAll(async () => {
+  await requireTestDatabase();
+  ready = true;
   workDir = mkdtempSync(join(tmpdir(), 'bt-backlog-backup-'));
   await admin(`CREATE DATABASE ${source}`);
   await query(
@@ -56,6 +73,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Nothing was created when the precheck failed; cleanup would only repeat its error.
+  if (!ready) {
+    return;
+  }
   for (const database of [source, restored, refused]) {
     await admin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
   }

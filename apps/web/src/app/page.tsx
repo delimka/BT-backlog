@@ -1,11 +1,11 @@
 import { HealthStatus } from '../health/HealthStatus';
-import { apiBaseUrl, fetchApiHealth } from '../health/api-health';
+import { checkApiHealth } from '../health/api-health';
 
 // The status is read on every request; a cached page would show a stale state.
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const health = await fetchApiHealth(apiBaseUrl(process.env));
+  const health = await checkApiHealth(process.env);
   return (
     <main>
       <h1>Backlog</h1>

@@ -1,16 +1,16 @@
 import type { INestApplication } from '@nestjs/common';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { loadRootEnv, readApiConfig, type ApiConfig } from '../src/config';
+import type { ApiConfig } from '../src/config';
 import { startServer } from '../src/server';
+import { requireTestDatabase } from './support/test-database';
 
 // These tests need the Docker database: `docker compose up -d db` with a filled-in .env.
 let config: ApiConfig;
 let app: INestApplication | undefined;
 
-beforeAll(() => {
-  loadRootEnv(__dirname);
-  config = { ...readApiConfig(process.env), port: 0 };
+beforeAll(async () => {
+  config = { ...(await requireTestDatabase(__dirname)), port: 0 };
 });
 
 afterEach(async () => {
