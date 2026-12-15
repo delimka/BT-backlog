@@ -17,7 +17,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "db:backup": "node scripts/db-backup.ts",
     "db:restore": "node scripts/db-restore.ts",
-    "db:migrate": "pnpm --filter @bt-backlog/api migrate"
+    "db:migrate": "pnpm --filter @bt-backlog/api migrate",
+    "import:tasks": "pnpm --filter @bt-backlog/api import:tasks"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

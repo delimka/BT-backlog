@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "migrate": "pnpm build && node dist/database/migrate-cli.js"
+    "migrate": "pnpm build && node dist/database/migrate-cli.js",
+    "import:tasks": "pnpm build && node dist/import/import-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

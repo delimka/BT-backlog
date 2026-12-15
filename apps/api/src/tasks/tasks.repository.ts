@@ -28,20 +28,26 @@ async function lockProject(trx: Transaction<Database>, projectId: string): Promi
 }
 
 export async function createTask(db: Kysely<Database>, input: NewTaskInput): Promise<Task> {
-  return db.transaction().execute(async (trx) => {
-    // Concurrent creates in one project wait for the lock, so two tasks never get one position.
-    await lockProject(trx, input.projectId);
-    const { next } = await trx
-      .selectFrom('tasks')
-      .select((eb) => eb.fn.coalesce(eb(eb.fn.max('position'), '+', 1), eb.lit(0)).as('next'))
-      .where('projectId', '=', input.projectId)
-      .executeTakeFirstOrThrow();
-    return trx
-      .insertInto('tasks')
-      .values({ ...input, position: Number(next) })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-  });
+  return db.transaction().execute((trx) => insertTaskAtEnd(trx, input));
+}
+
+/**
+ * Inserts a task at the end of its project inside the caller's transaction (the markdown import also stores the
+ * handoff in the same transaction).
+ */
+export async function insertTaskAtEnd(trx: Transaction<Database>, input: NewTaskInput): Promise<Task> {
+  // Concurrent creates in one project wait for the lock, so two tasks never get one position.
+  await lockProject(trx, input.projectId);
+  const { next } = await trx
+    .selectFrom('tasks')
+    .select((eb) => eb.fn.coalesce(eb(eb.fn.max('position'), '+', 1), eb.lit(0)).as('next'))
+    .where('projectId', '=', input.projectId)
+    .executeTakeFirstOrThrow();
+  return trx
+    .insertInto('tasks')
+    .values({ ...input, position: Number(next) })
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 export async function getTask(db: Kysely<Database>, id: string): Promise<Task | undefined> {

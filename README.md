@@ -71,6 +71,20 @@ curl -s -X POST http://127.0.0.1:3001/projects -H 'content-type: application/jso
   -d '{"name":"Backlog","repositoryPath":"C:/dev/bt-backlog"}'
 ```
 
+## Import the studio's task files
+
+```sh
+pnpm import:tasks "C:/path/to/BT-labs"             # or --database other_db
+```
+
+Every `tasks/*.md` file under the folder becomes a task; each `products/<product>/` folder becomes a project of that
+name. Title, role, status, priority, description (every section except the two below), acceptance criteria
+(checkboxes kept as written) and the `## Handoff` list are mapped from the file. The command prints how many files
+were found, created, skipped and failed, with every value it had to map (table in `docs/decisions.md`). A file
+already imported is skipped, so running it again creates nothing and keeps edits made in the app. A file that
+cannot be read (no front matter, for example a QA review in a `tasks` folder) is listed with the reason and the
+import goes on. The source files are only read.
+
 ## Checks
 
 | Command | What it does |

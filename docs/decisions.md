@@ -115,6 +115,31 @@ not before.
   locks the project row, defers the unique `(project_id, position)` constraint and shifts the tasks in between by
   one, so positions stay `0..n-1`.
 
+- **Markdown import (task 005)** is a command (`src/import/`), not an endpoint: it reads local files once. Each
+  file is its own transaction (task and handoff together), so a failing file does not stop or half-import the
+  rest. `source_file` is stored as `<product>/tasks/<file>.md` in lower case with forward slashes, independent of
+  the root folder and drive letter, so a re-import from another clone or path still matches (QA 002, F3). The
+  product folder path stands in for a project's repository path until it is changed in the app.
+- Import mapping. Statuses compare after lower case, spaces and hyphens as underscores:
+
+  | In the file | In the app |
+  |---|---|
+  | one of the app's statuses | the same |
+  | `blocked`, `open`, `draft`, `planned`, `backlog` | `todo` |
+  | `wip`, `started` | `in_progress` |
+  | `in_review`, `qa` | `review` |
+  | `waiting`, `waiting_approval`, `needs_approval` | `waiting_for_approval` |
+  | `quota` | `waiting_for_quota` |
+  | `finished`, `complete`, `completed`, `closed`, `merged`, `shipped` | `done` |
+  | `canceled`, `withdrawn`, `dropped` | `cancelled` |
+  | empty, missing or anything else | `todo` |
+
+  Role: an app role is kept; a value naming several (`researcher, then designer`) takes the first known role;
+  none gives `developer`. Priority: `high`/`medium`/`low`, otherwise `medium`. Title: front matter, else the
+  `#` heading. Handoff items are matched by their bold label's first words (`Done (uncommitted…):` is Done);
+  items without a template label (dated notes) are kept under Done; `Last updated … by <author>` gives the
+  author, otherwise `import`. Every mapping applied is printed per file.
+
 ## Web (`apps/web`)
 
 - **`next` 16.5.1, `react` and `react-dom` 19.3.1**: the studio's web framework. The home page is a server
