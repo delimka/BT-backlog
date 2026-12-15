@@ -73,7 +73,7 @@ const HANDOFF_LABELS: readonly [RegExp, HandoffField | 'lastUpdated'][] = [
   [/^in progress\b/, 'inProgress'],
   [/^next steps?\b/, 'nextSteps'],
   [/^how to verify\b/, 'howToVerify'],
-  [/^(open questions?|blockers?)\b/, 'openQuestions'],
+  [/^(open questions?(\s*\/\s*blockers?)?|blockers?)\b/, 'openQuestions'],
   [/^last updated\b/, 'lastUpdated'],
 ];
 
