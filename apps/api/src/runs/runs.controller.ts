@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, NotFoundException, Param, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import type { Kysely } from 'kysely';
 import { InputError, parseId, readFields, requiredOneOf } from '../common/input';
 import { KYSELY } from '../database/database.module';
@@ -7,6 +8,7 @@ import { PROVIDERS } from '../database/vocabulary';
 import { getTask } from '../tasks/tasks.repository';
 import { getRun, listRunEventsAfter, listRunsForTask } from './runs.repository';
 import { RunsWorker, type StartedRun } from './runs.worker';
+import { RunsStream } from './runs.stream';
 
 /** At most this many events per request; a reader asks again with the last sequence number it has. */
 export const EVENTS_PAGE_SIZE = 500;
@@ -31,6 +33,7 @@ export class RunsController {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<Database>,
     @Inject(RunsWorker) private readonly worker: RunsWorker,
+    @Inject(RunsStream) private readonly streams: RunsStream,
   ) {}
 
   /**
@@ -74,5 +77,17 @@ export class RunsController {
   async events(@Param('id') id: string, @Query('after') after: unknown): Promise<RunEvent[]> {
     const run = await this.get(id);
     return listRunEventsAfter(this.db, run.id, parseAfter(after), EVENTS_PAGE_SIZE);
+  }
+
+  @Get('runs/:id/events/stream')
+  async stream(
+    @Param('id') id: string,
+    @Query('after') after: unknown,
+    @Headers('last-event-id') lastId: unknown,
+    @Res() response: Response,
+  ): Promise<void> {
+    const cursor = parseAfter(lastId === undefined || lastId === '' ? after : lastId);
+    const run = await this.get(id);
+    await this.streams.follow(run.id, cursor, response);
   }
 }

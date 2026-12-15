@@ -13,6 +13,7 @@ export interface ApiResponse {
 }
 
 export interface TestApi {
+  baseUrl: string;
   testDb: TestDatabase;
   request(method: string, path: string, body?: unknown, rawBody?: string): Promise<ApiResponse>;
   close(): Promise<void>;
@@ -38,6 +39,7 @@ export async function startTestApi(start: string, runs?: RunsConfig): Promise<Te
   const running = app;
 
   return {
+    baseUrl,
     testDb,
     async request(method, path, body, rawBody) {
       const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
