@@ -322,7 +322,7 @@ describe('GET /tasks/:id/handoff', () => {
     const task = await createTask({ title: 'No handoff' });
     const response = await api.request('GET', `/tasks/${task.id}/handoff`);
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ handoff: null });
+    expect(response.body).toEqual({ handoff: null, previous: null });
     expect((await api.request('GET', '/tasks/999999/handoff')).status).toBe(404);
     expect((await api.request('GET', '/tasks/abc/handoff')).status).toBe(404);
   });
@@ -338,6 +338,20 @@ describe('GET /tasks/:id/handoff', () => {
       updatedBy: 'codex',
     });
     const response = await api.request('GET', `/tasks/${task.id}/handoff`);
-    expect(response.body).toMatchObject({ handoff: { taskId: task.id, done: 'Parser', nextSteps: 'Report', updatedBy: 'codex' } });
+    expect(response.body).toMatchObject({ handoff: { taskId: task.id, done: 'Parser', nextSteps: 'Report', updatedBy: 'codex' }, previous: null });
+  });
+
+  it('returns the version a save replaced; saving the same text again keeps no copy', async () => {
+    const task = await createTask({ title: 'Replaced handoff' });
+    const first = { done: 'Parser', inProgress: '', nextSteps: 'Report', howToVerify: 'pnpm test', openQuestions: '', updatedBy: 'import' };
+    await saveHandoff(api.testDb.db, task.id, first);
+    await saveHandoff(api.testDb.db, task.id, { ...first, updatedBy: 'claude' });
+    expect((await api.request('GET', `/tasks/${task.id}/handoff`)).body).toMatchObject({ previous: null });
+    await saveHandoff(api.testDb.db, task.id, { ...first, done: 'Parser and report', updatedBy: 'codex' });
+    const response = await api.request('GET', `/tasks/${task.id}/handoff`);
+    expect(response.body).toMatchObject({
+      handoff: { done: 'Parser and report', updatedBy: 'codex' },
+      previous: { taskId: task.id, done: 'Parser', updatedBy: 'claude', replacedAt: expect.any(String) as unknown },
+    });
   });
 });

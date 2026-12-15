@@ -71,7 +71,8 @@ not before.
   position is chosen.
 - **Imported tasks** keep their source markdown path in `tasks.source_file` (unique), which task 005 uses to skip
   files it has already imported.
-- **Handoff**: one row per task (the current state, as in the task files), replaced on each save.
+- **Handoff**: one row per task (the current state, as in the task files), replaced on each save. A save that
+  changes the text copies the replaced row to `handoff_history` in the same statement (migration 0005, task 008).
 - **Runs** store the start provider and the current provider (they differ after a switch), the permission
   profile name, `running`/`succeeded`/`failed`/`cancelled`, times, final message and commit hashes (`text[]`). A
   partial unique index allows one running run per task. Run folder and JSONL path come with task 006.
@@ -158,8 +159,33 @@ not before.
 - **Sequence = line number.** The runtime's `seq` equals the line number; using the line number keeps unreadable
   lines (not JSON, unknown schema) in order too. A stored line read again with a different payload fails the run.
 - **Task status after a run** comes from the runtime's `run.finished` status, else from the task file's front
-  matter, mapped like the import (`blocked` -> `todo`).
+  matter; each is used only when it is one of the app's statuses (task 008). An invalid one is ignored with a run
+  warning; with no valid status the task goes back to `todo`.
 - **The agent's environment** gets the API's environment without `POSTGRES_*`, `BT_*` and `API_PORT`.
+
+### Handoff round trip (task 008)
+
+- **The task file lives in the backlog's own run folder**, `docs/.agent-runs/backlog/<run id>/task.md`, beside the
+  runtime's `docs/.agent-runs/<run id>/`, with the runtime's output in `runtime.log`. The runtime refuses a run folder
+  that already exists, so the API cannot write into the runtime's folder before the start. One folder per run keeps
+  every run's last task file.
+- **Export.** Front matter `id`, `status: in_progress`, `provider` (both unquoted; the runtime rewrites them),
+  `role`, `priority`; then `# title`, the description, `## Acceptance criteria` and `## Handoff` with all five
+  template labels and a `Last updated … by …` line. Multi-line values are written as list continuation lines
+  indented by two spaces, and the parser removes at most the marker's width (Markdown's rule), so indented lines in a
+  value survive. The file is written to a temporary file and renamed, so a stopped API leaves a complete file.
+- **Read back.** Each poll compares the file's SHA-256 with the last one read (`runs.task_file_digest`, also set at
+  export). A change is read once the file is the same at two polls in a row (about 500 ms), so a file caught half
+  written is not reported as damaged; at the run end it is read at once. A changed handoff replaces the stored one;
+  its author is the run's current provider (the file's own `Last updated` line is not trusted, as agents leave it
+  stale).
+- **Refused, with a run warning** (`runs.warnings`, shown on the run page, each text once): a file that does not
+  parse, no `## Handoff` section or more than one, a template label missing or repeated, text outside the labels,
+  every value emptied while a handoff is stored, and a status outside the app's list. A refused handoff leaves the
+  stored one untouched and the file stays in the run folder. A status is applied only at the run end, never during
+  the run.
+- The import parser keeps the description's text as written (blank lines after headings included), so a description
+  exported to a task file reads back unchanged.
 
 - **Live events** use `GET /runs/:id/events/stream`. `after=N` is exclusive (default 0); the browser's
   `Last-Event-ID` header takes precedence on reconnect. Each `run-event` frame has its stored sequence as the

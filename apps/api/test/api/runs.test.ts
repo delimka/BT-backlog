@@ -1,7 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { saveHandoff } from '../../src/handoffs/handoffs.repository';
+import { parseTaskFile } from '../../src/import/task-file';
+import { readRunTaskFile } from '../../src/runs/run-task-file';
 import { startTestApi, type TestApi } from '../support/test-api';
 
 // Run endpoints and the worker (task 006) with a fake runtime (test/fixtures/fake-runtime.mjs): no provider is
@@ -20,7 +23,9 @@ interface RunBody {
   exitCode: number | null;
   failureReason: string | null;
   eventsFile: string;
+  runDirectory: string;
   taskFile: string;
+  warnings: string[];
 }
 
 interface EventBody {
@@ -110,7 +115,9 @@ describe('POST /tasks/:id/runs', () => {
     expect((await api.request('GET', `/runs/${run.id}/events?after=3`)).body).toEqual(stored.slice(3));
 
     const taskFile = readFileSync(done.taskFile, 'utf8');
-    expect(taskFile).toMatch(/^---\nstatus: review\nprovider: claude\n---\n\n# Switching run\n/);
+    expect(taskFile).toMatch(new RegExp(`^---\nid: ${taskId}\nstatus: review\nprovider: claude\nrole: developer\npriority: medium\n---\n\n# Switching run\n`));
+    expect(done.taskFile.replaceAll('\\', '/')).toMatch(/\/docs\/\.agent-runs\/backlog\/backlog-[0-9a-f]{32}\/task\.md$/);
+    expect(done.warnings).toEqual([]);
     const launched = JSON.parse(readFileSync(join(repository, 'fake-runtime-args.json'), 'utf8')) as {
       args: string[];
       env: string[];
@@ -197,5 +204,85 @@ describe('GET /tasks/:id/runs and /runs/:id', () => {
     expect((await api.request('GET', '/runs/999999')).status).toBe(404);
     expect((await api.request('GET', '/tasks/999999/runs')).status).toBe(404);
     expect((await api.request('GET', `/runs/${run.id}/events?after=x`)).status).toBe(400);
+  });
+});
+
+describe('handoff round trip through a run (task 008)', () => {
+  it('stores the handoff the agent writes at a checkpoint and at the end; the previous version is kept', async () => {
+    const taskId = await createTask('Handoff run');
+    await saveHandoff(api.testDb.db, taskId, {
+      done: '', inProgress: 'Parser', nextSteps: 'Report', howToVerify: 'pnpm test', openQuestions: '', updatedBy: 'import',
+    });
+    const { run } = (await startRun(taskId, 'handoff')).body as { run: RunBody };
+
+    // The checkpoint: the fake runtime holds the edited file for 1.5 s before going on.
+    const deadline = Date.now() + 10_000;
+    let checkpoint: { done: string; updatedBy: string } | undefined;
+    while (Date.now() < deadline) {
+      const current = ((await api.request('GET', `/tasks/${taskId}/handoff`)).body as { handoff: { done: string; updatedBy: string } }).handoff;
+      if (current.done !== '') {
+        checkpoint = current;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(checkpoint).toMatchObject({ done: 'Wrote the parser', updatedBy: 'claude' });
+
+    const done = await finished(run.id);
+    expect(done).toMatchObject({ status: 'succeeded', warnings: [] });
+    expect(await taskStatus(taskId)).toBe('review');
+    const { handoff, previous } = (await api.request('GET', `/tasks/${taskId}/handoff`)).body as {
+      handoff: Record<string, string>;
+      previous: Record<string, string>;
+    };
+    expect(handoff).toMatchObject({ done: 'Wrote the parser and the report', inProgress: 'Parser', nextSteps: 'Write the report', updatedBy: 'codex' });
+    expect(previous).toMatchObject({ done: 'Wrote the parser', updatedBy: 'claude' });
+  });
+
+  it('leaves a complete task file that either provider can continue from when the API stops during a run', async () => {
+    const stopped = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, profile: null, timeoutSeconds: 60 });
+    let runDirectory: string | undefined;
+    try {
+      const project = await stopped.request('POST', '/projects', { name: 'Stopped', repositoryPath: repository });
+      const created = await stopped.request('POST', '/tasks', {
+        projectId: (project.body as { id: string }).id,
+        title: 'Stopped API',
+        role: 'developer',
+        description: 'Why.\n\n## Notes\n\nKeep it small.',
+        acceptanceCriteria: '- [x] Exported\n- [ ] Read back',
+      });
+      const taskId = (created.body as { id: string }).id;
+      const handoff = { done: 'Export', inProgress: 'Reader', nextSteps: 'Tests\nthen docs', howToVerify: 'pnpm test', openQuestions: 'None' };
+      await saveHandoff(stopped.testDb.db, taskId, { ...handoff, updatedBy: 'codex' });
+      process.env.FAKE_RUNTIME_SCENARIO = 'interactive';
+      const response = await stopped.request('POST', `/tasks/${taskId}/runs`, { provider: 'codex' });
+      expect(response.status).toBe(201);
+      const { run } = response.body as { run: RunBody };
+      runDirectory = run.runDirectory;
+      await stopped.close();
+
+      // The runtime keeps running; the file it and the agent read is complete.
+      const text = readFileSync(run.taskFile, 'utf8');
+      const parsed = parseTaskFile(text);
+      if (!parsed.ok) throw new Error(parsed.reason);
+      expect(parsed.task).toMatchObject({
+        title: 'Stopped API',
+        description: 'Why.\n\n## Notes\n\nKeep it small.',
+        acceptanceCriteria: '- [x] Exported\n- [ ] Read back',
+      });
+      expect(readRunTaskFile(text)).toEqual({ handoff, status: 'in_progress', warnings: [] });
+      expect(text).toMatch(/^---\nid: \d+\nstatus: in_progress\nprovider: codex\n/);
+    } finally {
+      if (runDirectory !== undefined) {
+        // Let the fake runtime finish, so it does not outlive the test.
+        const deadline = Date.now() + 10_000;
+        while (!existsSync(runDirectory) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+        writeFileSync(join(runDirectory, 'continue'), '');
+        const events = join(runDirectory, 'events.jsonl');
+        while (Date.now() < deadline + 10_000 && !/"run\.finished"[^\n]*\n$/.test(existsSync(events) ? readFileSync(events, 'utf8') : '')) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+    }
   });
 });

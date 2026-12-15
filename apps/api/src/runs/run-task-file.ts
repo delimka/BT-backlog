@@ -86,12 +86,13 @@ export function invalidStatusWarning(status: string): string {
   return `The status "${status}" written for the task is not a valid status and was ignored.`;
 }
 
-const NOT_STORED = 'the handoff was not stored and the previous one is kept';
+export const NOT_STORED = 'the handoff was not stored and the previous one is kept';
 
 /**
  * Reads the handoff and status an agent left in a run's task file. A damaged handoff section (missing, repeated,
- * a label missing or repeated, text outside the labels, or every value empty) is refused as a whole, so it can
- * never replace a good handoff; so is a status outside the app's list.
+ * a label missing or repeated, text outside the labels) is refused as a whole, so it can never replace a good
+ * handoff; so is a status outside the app's list. An intact section with every value empty is returned as such:
+ * whether it may replace the stored handoff depends on that handoff (see the worker).
  */
 export function readRunTaskFile(text: string): RunTaskFile {
   const parsed = parseTaskFile(text);
@@ -116,12 +117,13 @@ export function readRunTaskFile(text: string): RunTaskFile {
       if (count(field) > 1) problems.push(`the "${LABELS[field]}" label appears ${count(field)} times`);
     }
     if (shape.unlabelled > 0) problems.push(`${shape.unlabelled} entr${shape.unlabelled === 1 ? 'y has' : 'ies have'} no template label`);
-    if (problems.length === 0 && task.handoff === undefined) problems.push('every handoff field is empty');
   }
-  if (problems.length > 0 || task.handoff === undefined) {
+  if (problems.length > 0) {
     warnings.push(`The task file's handoff is malformed (${problems.join('; ')}); ${NOT_STORED}.`);
     return { handoff: undefined, status, warnings };
   }
-  const { updatedBy: _author, ...fields } = task.handoff;
+  // Every label is there and every value is empty (`parseHandoff` then returns nothing).
+  const empty: HandoffFields = { done: '', inProgress: '', nextSteps: '', howToVerify: '', openQuestions: '' };
+  const { updatedBy: _author, ...fields } = task.handoff ?? { ...empty, updatedBy: undefined };
   return { handoff: fields, status, warnings };
 }

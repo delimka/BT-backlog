@@ -45,6 +45,12 @@ export function RunView({ initialRun, initialEvents }: { initialRun: Run; initia
         {run.status === 'running' ? `${connection}. ${progress.provider}: ${progress.step}` : `Run ${RUN_STATUS[run.status].toLowerCase()}.`}
       </p>
       {run.failureReason === null ? null : <section aria-labelledby="failure-heading"><h2 id="failure-heading">Failure reason</h2><p className="pre-wrap">{run.failureReason}</p></section>}
+      {run.warnings.length === 0 ? null : (
+        <section aria-labelledby="warnings-heading">
+          <h2 id="warnings-heading">Warnings</h2>
+          <ul>{run.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+        </section>
+      )}
       {run.status === 'running' ? null : (
         <section aria-labelledby="result-heading">
           <h2 id="result-heading">Result</h2>

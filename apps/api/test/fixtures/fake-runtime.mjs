@@ -20,6 +20,9 @@ const emit = (event) => {
   sleep(30);
 };
 const setStatus = (status) => writeFileSync(task, readFileSync(task, 'utf8').replace(/^status: .*$/m, `status: ${status}`));
+// What an agent does at a checkpoint: edits the handoff values in place.
+const setHandoff = (label, text) =>
+  writeFileSync(task, readFileSync(task, 'utf8').replace(new RegExp(`^- \\*\\*${label}:\\*\\*.*$`, 'm'), `- **${label}:** ${text}`));
 
 writeFileSync(join(workspace, 'fake-runtime-args.json'), JSON.stringify({ args, env: Object.keys(process.env) }));
 if (scenario === 'crash') {
@@ -49,6 +52,12 @@ if (scenario === 'odd') {
   seq += 2;
 }
 if (scenario === 'slow') sleep(2500);
+if (scenario === 'handoff') {
+  setHandoff('Done', 'Wrote the parser');
+  setHandoff('Next steps', 'Write the report');
+  // Long enough for the worker to see the file unchanged at two polls.
+  sleep(1500);
+}
 emit({ type: 'progress', provider: start, attempt: 1, kind: 'tool', text: 'shell: pnpm lint' });
 if (scenario === 'interactive') emit({ type: 'progress', provider: start, attempt: 1, kind: 'message', text: `Checking ${'long-folder-name/'.repeat(15)}` });
 emit({ type: 'attempt.finished', provider: start, attempt: 1, outcome: 'quota' });
@@ -56,6 +65,7 @@ emit({ type: 'provider.switched', from: start, to: other, reason: 'quota', detai
 emit({ type: 'attempt.started', provider: other, attempt: 2 });
 emit({ type: 'progress', provider: other, attempt: 2, kind: 'message', text: 'Implemented the change.' });
 emit({ type: 'attempt.finished', provider: other, attempt: 2, outcome: 'success' });
+if (scenario === 'handoff') setHandoff('Done', 'Wrote the parser and the report');
 setStatus('review');
 // A partial line first: the reader must wait for its end.
 appendFileSync(events, JSON.stringify({ schema: 'bt-run-events/1', seq: seq + 1, time: new Date().toISOString(),

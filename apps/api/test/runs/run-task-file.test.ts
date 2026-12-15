@@ -66,7 +66,12 @@ describe('taskFileText', () => {
     const text = taskFileText({ ...task, description: '', acceptanceCriteria: '' }, 'claude', undefined);
     expect(text).toContain('## Handoff\n\n_Keep');
     expect(text).toContain('- **Done:**\n- **In progress:**\n- **Next steps:**\n- **How to verify:**\n- **Open questions / blockers:**\n- **Last updated:**\n');
-    expect(readRunTaskFile(text).handoff).toBeUndefined();
+    // Intact but empty: the worker decides (it never stores an empty handoff).
+    expect(readRunTaskFile(text)).toEqual({
+      handoff: { done: '', inProgress: '', nextSteps: '', howToVerify: '', openQuestions: '' },
+      status: 'in_progress',
+      warnings: [],
+    });
   });
 });
 
@@ -88,7 +93,6 @@ describe('readRunTaskFile', () => {
     ['a missing label', '## Handoff\n\n- **Done:** API\n- **Next steps:** UI\n- **How to verify:** x\n- **Open questions:**\n', /label missing: "In progress"/],
     ['a repeated label', '## Handoff\n\n- **Done:** A\n- **Done:** B\n- **In progress:**\n- **Next steps:**\n- **How to verify:**\n- **Open questions:**\n', /"Done" label appears 2 times/],
     ['text without a label', '## Handoff\n\nI rewrote everything as prose.\n', /no template label/],
-    ['every value empty', '## Handoff\n\n- **Done:**\n- **In progress:**\n- **Next steps:**\n- **How to verify:**\n- **Open questions:**\n', /every handoff field is empty/],
     ['two handoff sections', '## Handoff\n\n- **Done:** A\n\n## Handoff\n\n- **Done:** B\n', /2 "## Handoff" sections/],
   ])('refuses a handoff with %s and says why', (_name, section, reason) => {
     const read = readRunTaskFile(withHandoff(section));

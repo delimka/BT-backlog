@@ -13,8 +13,8 @@ import {
 import type { Kysely } from 'kysely';
 import { InputError, parseId } from '../common/input';
 import { KYSELY } from '../database/database.module';
-import type { Database, Handoff, Task } from '../database/schema';
-import { getHandoff } from '../handoffs/handoffs.repository';
+import type { Database, Handoff, HandoffVersion, Task } from '../database/schema';
+import { getHandoff, listHandoffHistory } from '../handoffs/handoffs.repository';
 import { getProject } from '../projects/projects.repository';
 import { parseMove, parseNewTask, parseTaskChanges, parseTaskFilter } from './tasks.input';
 import { cancelTask, createTask, getTask, listTasks, moveTask, updateTask } from './tasks.repository';
@@ -59,12 +59,16 @@ export class TasksController {
     return found(taskId === undefined ? undefined : await getTask(this.db, taskId), id);
   }
 
-  /** The task's current handoff, or `{ "handoff": null }` when none was saved yet. */
+  /**
+   * The task's current handoff and the version it replaced; each is null when there is none (`handoff` is null
+   * when none was saved yet).
+   */
   @Get(':id/handoff')
-  async handoff(@Param('id') id: string): Promise<{ handoff: Handoff | null }> {
+  async handoff(@Param('id') id: string): Promise<{ handoff: Handoff | null; previous: HandoffVersion | null }> {
     const taskId = parseId(id);
     const task = found(taskId === undefined ? undefined : await getTask(this.db, taskId), id);
-    return { handoff: (await getHandoff(this.db, task.id)) ?? null };
+    const [handoff, previous] = await Promise.all([getHandoff(this.db, task.id), listHandoffHistory(this.db, task.id, 1)]);
+    return { handoff: handoff ?? null, previous: previous[0] ?? null };
   }
 
   @Patch(':id')

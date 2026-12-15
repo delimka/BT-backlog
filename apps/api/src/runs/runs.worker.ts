@@ -16,10 +16,10 @@ import type { RunsConfig } from '../config';
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
-import { getHandoff, saveHandoff, sameHandoff } from '../handoffs/handoffs.repository';
+import { getHandoff, HANDOFF_FIELDS, saveHandoff, sameHandoff } from '../handoffs/handoffs.repository';
 import { mapStatus } from '../import/task-file';
 import { lastLine, parseEventLine, readEventLines } from './run-events-file';
-import { digest, invalidStatusWarning, readRunTaskFile, taskFileText, writeFileAtomic, type RunTaskFile } from './run-task-file';
+import { digest, invalidStatusWarning, NOT_STORED, readRunTaskFile, taskFileText, writeFileAtomic, type RunTaskFile } from './run-task-file';
 import { HANDOFF_FILE, newRunPaths, runtimeLaunch, type RunPaths } from './runtime-launch';
 import {
   addRunWarnings,
@@ -307,15 +307,20 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     this.seen.set(run.id, fileDigest);
     if (!final && previous !== fileDigest) return undefined;
 
-    if (read.handoff !== undefined) {
+    const warnings = [...read.warnings];
+    const handoff = read.handoff;
+    if (handoff !== undefined) {
       const stored = await getHandoff(this.db, run.taskId);
-      if (stored === undefined || !sameHandoff(stored, read.handoff)) {
+      if (HANDOFF_FIELDS.every((field) => handoff[field] === '')) {
+        // Clearing every field loses the handoff; an empty one is never stored.
+        if (stored !== undefined && !sameHandoff(stored, handoff)) warnings.push(`The task file's handoff is empty; ${NOT_STORED}.`);
+      } else if (stored === undefined || !sameHandoff(stored, handoff)) {
         // The provider working when the change was seen; it follows the switches already stored.
         const author = (await getRun(this.db, run.id))?.provider ?? run.provider;
-        await saveHandoff(this.db, run.taskId, { ...read.handoff, updatedBy: author });
+        await saveHandoff(this.db, run.taskId, { ...handoff, updatedBy: author });
       }
     }
-    await recordTaskFile(this.db, run.id, fileDigest, read.warnings);
+    await recordTaskFile(this.db, run.id, fileDigest, warnings);
     run.taskFileDigest = fileDigest;
     return read;
   }

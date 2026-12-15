@@ -131,7 +131,17 @@ export default async function TaskPage({ params }: TaskPageProps) {
         ) : handoff.data.handoff === null ? (
           <p className="empty">No handoff yet.</p>
         ) : (
-          <HandoffView handoff={handoff.data.handoff} />
+          <>
+            <HandoffView handoff={handoff.data.handoff} />
+            {handoff.data.previous === null ? null : (
+              <details className="disclosure">
+                <summary>
+                  Previous version, replaced <time dateTime={handoff.data.previous.replacedAt}>{formatTime(handoff.data.previous.replacedAt)}</time>
+                </summary>
+                <HandoffView handoff={handoff.data.previous} />
+              </details>
+            )}
+          </>
         )}
       </section>
 

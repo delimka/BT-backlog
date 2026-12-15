@@ -11,6 +11,8 @@ export interface Run {
   finalMessage: string | null;
   commits: string[];
   failureReason: string | null;
+  /** Problems with the task file the agent wrote: a handoff not stored, a status ignored. */
+  warnings: string[];
 }
 
 export interface RunEvent {

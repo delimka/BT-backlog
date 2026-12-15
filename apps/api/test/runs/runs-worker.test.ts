@@ -189,4 +189,21 @@ describe('handoff round trip (task 008)', () => {
     expect((await getHandoff(testDb.db, task.id))?.done).toBe('Everything');
     expect(await listHandoffHistory(testDb.db, task.id)).toHaveLength(2);
   });
+
+  it('never stores an emptied handoff over a stored one, and says so', async () => {
+    const { task, text } = await exportedTask('Emptied');
+    const taskFile = join(folder, 'emptied-task.md');
+    const events = join(folder, 'emptied.jsonl');
+    const emptied = text.slice(0, text.lastIndexOf('## Handoff')) +
+      '## Handoff\n\n- **Done:**\n- **In progress:**\n- **Next steps:**\n- **How to verify:**\n- **Open questions / blockers:**\n';
+    writeFileSync(taskFile, emptied);
+    writeFileSync(events, line(1, 'run.started') + line(2, 'run.finished', { exit_code: 0, status: 'review', commits: [] }));
+    const runId = await runWithFile('', events, taskFile, task.id);
+    await recordTaskFile(testDb.db, runId, digest(text));
+    await worker().poll();
+    expect((await getHandoff(testDb.db, task.id))?.inProgress).toBe('API');
+    expect((await getRun(testDb.db, runId))?.warnings).toEqual([
+      "The task file's handoff is empty; the handoff was not stored and the previous one is kept.",
+    ]);
+  });
 });

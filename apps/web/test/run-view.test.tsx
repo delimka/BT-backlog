@@ -17,7 +17,7 @@ class Source {
 }
 const RUN: Run = {
   id: '7', taskId: '4', startProvider: 'claude', provider: 'claude', status: 'running',
-  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null,
+  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [],
 };
 function event(sequence: number, type: string, payload: Record<string, unknown>): RunEvent {
   return { runId: '7', sequence, schemaVersion: 'bt-run-events/1', readable: true, type, payload, eventTime: RUN.startedAt };
@@ -35,6 +35,20 @@ it('loads a finished run from stored events without opening a stream and shows r
   expect(screen.getByText('12s')).toBeDefined();
   expect(screen.getByText(/claude stopped.*seven_day 88%.*codex continues/i)).toBeDefined();
   expect(Source.instances).toHaveLength(0);
+});
+
+it('shows the warnings the task file gave', () => {
+  vi.stubGlobal('EventSource', Source);
+  const warning = "The task file's handoff is malformed (no \"## Handoff\" section); the handoff was not stored and the previous one is kept.";
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', warnings: [warning] }} initialEvents={[]} />);
+  const section = screen.getByRole('region', { name: 'Warnings' });
+  expect(within(section).getByText(warning)).toBeDefined();
+});
+
+it('shows no warnings section when there are none', () => {
+  vi.stubGlobal('EventSource', Source);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z' }} initialEvents={[]} />);
+  expect(screen.queryByRole('region', { name: 'Warnings' })).toBeNull();
 });
 
 it('updates the step and provider, deduplicates replayed events, and closes on the final stored state', () => {

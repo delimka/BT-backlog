@@ -44,6 +44,11 @@ export interface Handoff {
   updatedBy: string;
 }
 
+/** A handoff that a later save replaced. */
+export interface HandoffVersion extends Handoff {
+  replacedAt: string;
+}
+
 export interface Approval {
   id: string;
   taskId: string;
@@ -154,7 +159,7 @@ export const api = {
   createTask: (input: Record<string, string>) => callApi<Task>('POST', '/tasks', input),
   updateTask: (taskId: string, input: Record<string, string>) => callApi<Task>('PATCH', `/tasks/${id(taskId)}`, input),
   moveTask: (taskId: string, position: number) => callApi<Task[]>('POST', `/tasks/${id(taskId)}/move`, { position }),
-  getHandoff: (taskId: string) => callApi<{ handoff: Handoff | null }>('GET', `/tasks/${id(taskId)}/handoff`),
+  getHandoff: (taskId: string) => callApi<{ handoff: Handoff | null; previous: HandoffVersion | null }>('GET', `/tasks/${id(taskId)}/handoff`),
 
   listApprovals: (filter: { taskId?: string; pending?: boolean }) => {
     const query = new URLSearchParams();
