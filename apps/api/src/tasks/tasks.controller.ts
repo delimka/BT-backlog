@@ -1,0 +1,91 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import type { Kysely } from 'kysely';
+import { InputError, parseId } from '../common/input';
+import { KYSELY } from '../database/database.module';
+import type { Database, Task } from '../database/schema';
+import { getProject } from '../projects/projects.repository';
+import { parseMove, parseNewTask, parseTaskChanges, parseTaskFilter } from './tasks.input';
+import { cancelTask, createTask, getTask, listTasks, moveTask, updateTask } from './tasks.repository';
+
+function taskNotFound(id: string): NotFoundException {
+  return new NotFoundException(`Task ${id} not found`);
+}
+
+function found(task: Task | undefined, id: string): Task {
+  if (task === undefined) throw taskNotFound(id);
+  return task;
+}
+
+@Controller('tasks')
+export class TasksController {
+  constructor(@Inject(KYSELY) private readonly db: Kysely<Database>) {}
+
+  private async requireProject(projectId: string): Promise<void> {
+    if ((await getProject(this.db, projectId)) === undefined) {
+      throw new NotFoundException(`Project ${projectId} not found`);
+    }
+  }
+
+  @Post()
+  async create(@Body() body: unknown): Promise<Task> {
+    const input = parseNewTask(body);
+    await this.requireProject(input.projectId);
+    return createTask(this.db, input);
+  }
+
+  /** `?projectId=&status=&role=`: tasks matching every given filter, in project and position order. */
+  @Get()
+  async list(@Query() query: unknown): Promise<Task[]> {
+    const filter = parseTaskFilter(query);
+    if (filter.projectId !== undefined) await this.requireProject(filter.projectId);
+    return listTasks(this.db, filter);
+  }
+
+  @Get(':id')
+  async get(@Param('id') id: string): Promise<Task> {
+    const taskId = parseId(id);
+    return found(taskId === undefined ? undefined : await getTask(this.db, taskId), id);
+  }
+
+  @Patch(':id')
+  async update(@Param('id') id: string, @Body() body: unknown): Promise<Task> {
+    const taskId = parseId(id);
+    if (taskId === undefined) throw taskNotFound(id);
+    return found(await updateTask(this.db, taskId, parseTaskChanges(body)), id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(@Param('id') id: string): Promise<Task> {
+    const taskId = parseId(id);
+    return found(taskId === undefined ? undefined : await cancelTask(this.db, taskId), id);
+  }
+
+  /** Body `{ "position": n }` (0-based). Returns the project's tasks in their new order. */
+  @Post(':id/move')
+  @HttpCode(200)
+  async move(@Param('id') id: string, @Body() body: unknown): Promise<Task[]> {
+    const taskId = parseId(id);
+    if (taskId === undefined) throw taskNotFound(id);
+    const result = await moveTask(this.db, taskId, parseMove(body));
+    switch (result.outcome) {
+      case 'moved':
+        return result.tasks;
+      case 'not_found':
+        throw taskNotFound(id);
+      case 'out_of_range':
+        throw new InputError('position', `position must be between 0 and ${result.lastPosition}`);
+    }
+  }
+}
