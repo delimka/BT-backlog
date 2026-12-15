@@ -82,6 +82,11 @@ not before.
   a decided request cannot be decided again (the update only matches undecided rows).
 - **Timestamps** come from the database clock (`now()`), also for finish and decision times: the host clock can be
   behind the database container's, which broke a `finished_at >= started_at` check in a test.
+- **`updated_at`** of projects and tasks is set by a `BEFORE UPDATE` trigger with `now()` (migration 0002), so no
+  caller can write a host time. `tasks.status_changed_at` is set by a trigger on insert and whenever the status
+  changes; the UI shows it as "status changed at". A column was chosen over a status history table: the PRD asks
+  only when a task last changed.
+- **Cancelling a project** sets `projects.cancelled_at` (migration 0002). Its tasks keep their own status.
 - Deleting a project, task or run that has history is refused (`ON DELETE RESTRICT`); handoffs and run events are
   deleted with their task or run.
 
@@ -98,6 +103,17 @@ not before.
   environment win. `@nestjs/config` is not used: three variables do not need it.
 - The `X-Powered-By` header is turned off.
 - Dev dependencies: `@types/express` 5.0.6 and `@types/pg` 8.23.1 (types only).
+- **Backlog endpoints (task 003).** Controllers call the repository functions through a `KYSELY` provider that
+  shares the module's pool. Input is checked by plain functions in `src/common/input.ts` and each feature's
+  `*.input.ts`, not by `class-validator`: the rules are few, and no new dependency is needed. Invalid input answers
+  `400 {"statusCode":400,"error":"Bad Request","message":"…","field":"…"}`; unknown or malformed ids answer 404;
+  a duplicate project name answers 409 with `field: "name"`; other errors answer Nest's plain
+  `500 {"statusCode":500,"message":"Internal server error"}` without details. Unknown body or query fields are
+  rejected, so a typo is not silently ignored.
+- A task's department is derived from its role (every role belongs to one department), so clients send only the
+  role. A task cannot move to another project. `position` changes only through `POST /tasks/:id/move`, which
+  locks the project row, defers the unique `(project_id, position)` constraint and shifts the tasks in between by
+  one, so positions stay `0..n-1`.
 
 ## Web (`apps/web`)
 

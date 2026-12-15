@@ -4,9 +4,9 @@ I run AI coding agents (Claude Code and Codex) on my own PC. Their tasks, handof
 over markdown files and terminal windows. This app is meant to put them in one place: a backlog of tasks, a live
 view of a running agent, the handoff it leaves, and the approvals I have to decide.
 
-Right now it is the skeleton and the data model: a Next.js page that shows whether the API and the database are
-up, a NestJS API with a health check, PostgreSQL in Docker with tables for projects, tasks, handoffs, runs, run
-events and approvals, and backup and restore scripts.
+Right now it is the skeleton, the data model and the backlog API: a Next.js page that shows whether the API and
+the database are up, a NestJS API with a health check and endpoints for projects and tasks, PostgreSQL in Docker
+with tables for projects, tasks, handoffs, runs, run events and approvals, and backup and restore scripts.
 
 ## Local only
 
@@ -48,6 +48,28 @@ pnpm dev:web    # starts the web app on http://127.0.0.1:3000
 
 Open http://127.0.0.1:3000. The page says whether the API and the database answer. `GET /health` on the API
 returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot be reached.
+
+### Backlog API
+
+| Endpoint | What it does |
+|---|---|
+| `POST /projects` | create a project: `name`, `repositoryPath` |
+| `GET /projects`, `GET /projects/:id` | list projects by name, read one |
+| `PATCH /projects/:id` | change `name` or `repositoryPath` |
+| `POST /projects/:id/cancel` | mark the project cancelled (`cancelledAt`) |
+| `POST /tasks` | create a task at the end of its project: `projectId`, `title`, `role`, optional `description`, `acceptanceCriteria`, `priority`, `status` |
+| `GET /tasks?projectId=&status=&role=` | list tasks, each filter optional, in project and position order |
+| `GET /tasks/:id`, `PATCH /tasks/:id` | read a task, change its text, role, priority or status |
+| `POST /tasks/:id/cancel` | set the status to `cancelled` |
+| `POST /tasks/:id/move` | move a task to `position` (0-based) within its project; returns the project's tasks in order |
+
+Tasks carry `statusChangedAt`, the time of their last status change. Invalid input returns 400 with the
+message and the `field` it is about; unknown ids return 404.
+
+```sh
+curl -s -X POST http://127.0.0.1:3001/projects -H 'content-type: application/json' \
+  -d '{"name":"Backlog","repositoryPath":"C:/dev/bt-backlog"}'
+```
 
 ## Checks
 
