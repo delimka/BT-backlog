@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { appendRunEvent, createRun, finishRun } from '../../src/runs/runs.repository';
+import { createRun, finishRun } from '../../src/runs/runs.repository';
 import { startTestApi, type TestApi } from '../support/test-api';
 
 let api: TestApi;
@@ -31,12 +31,10 @@ async function task() {
 it('replays all stored pages, resumes strictly after the last event id and closes with the stored result', async () => {
   const run = await createRun(api.testDb.db, { taskId: (await task()).id, startProvider: 'claude', permissionProfile: 'test' });
   // Cross the 500-event page boundary with independently checked sequence numbers.
-  for (let sequence = 1; sequence <= 505; sequence += 1) {
-    await appendRunEvent(api.testDb.db, {
-      runId: run.id, sequence, schemaVersion: 'bt-run-events/1', type: 'progress',
-      payload: { text: `Step ${sequence}` }, eventTime: new Date(),
-    });
-  }
+  await api.testDb.db.insertInto('runEvents').values(Array.from({ length: 505 }, (_, index) => ({
+    runId: run.id, sequence: index + 1, schemaVersion: 'bt-run-events/1', type: 'progress',
+    payload: JSON.stringify({ text: `Step ${index + 1}`, exit_code: 0, permissions: { write_dirs: ['repo'] } }), eventTime: new Date(),
+  }))).execute();
   await finishRun(api.testDb.db, run.id, { status: 'succeeded', finalMessage: 'Ready', commits: ['abc123 Add view'] });
   const url = `${api.baseUrl}/runs/${run.id}/events/stream`;
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -48,6 +46,10 @@ it('replays all stored pages, resumes strictly after the last event id and close
   );
   expect(text).toContain('event: run-state');
   expect(text).toContain('"finalMessage":"Ready"');
+  const firstFrame = JSON.parse(text.split('\n').find((line) => line.startsWith('data: '))!.slice(6)) as { payload: unknown };
+  expect(firstFrame.payload).toMatchObject({ exit_code: 0, permissions: { write_dirs: ['repo'] } });
+  const stored = await api.request('GET', `/runs/${run.id}/events`);
+  expect((stored.body as { payload: unknown }[])[0]?.payload).toMatchObject({ exit_code: 0, permissions: { write_dirs: ['repo'] } });
   const resumed = await fetch(`${url}?after=1`, { headers: { 'Last-Event-ID': '503' }, signal: AbortSignal.timeout(5000) });
   expect([...(await resumed.text()).matchAll(/^id: (\d+)$/gm)].map((match) => Number(match[1]))).toEqual([504, 505]);
   const queried = await fetch(`${url}?after=504`, { signal: AbortSignal.timeout(5000) });

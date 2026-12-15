@@ -1,6 +1,6 @@
 // A fake agent runtime for the run tests: writes a scripted events.jsonl like the real runtime and changes the
 // task file's status. FAKE_RUNTIME_SCENARIO picks the script. No provider, account or network is used.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -31,7 +31,14 @@ emit({ type: 'run.started', task: value('--task'), workspace, run_directory: run
   providers: [start, other], order: 'start', permissions: { approval: null, claude_mode: 'acceptEdits',
     codex_mode: 'sandbox', network: 'closed', write_dirs: [] } });
 emit({ type: 'attempt.started', provider: start, attempt: 1 });
-if (scenario === 'fail') {
+if (scenario === 'interactive') {
+  const deadline = Date.now() + 40_000;
+  while (!existsSync(join(runDirectory, 'continue'))) {
+    if (Date.now() > deadline) throw new Error('Browser test did not release the fake runtime');
+    sleep(25);
+  }
+}
+if (scenario === 'fail' || (scenario === 'interactive' && existsSync(join(runDirectory, 'fail')))) {
   emit({ type: 'attempt.finished', provider: start, attempt: 1, outcome: 'failed' });
   setStatus('blocked');
   emit({ type: 'run.failed', exit_code: 1, error: `${start} subscription login could not be verified` });
@@ -43,6 +50,7 @@ if (scenario === 'odd') {
 }
 if (scenario === 'slow') sleep(2500);
 emit({ type: 'progress', provider: start, attempt: 1, kind: 'tool', text: 'shell: pnpm lint' });
+if (scenario === 'interactive') emit({ type: 'progress', provider: start, attempt: 1, kind: 'message', text: `Checking ${'long-folder-name/'.repeat(15)}` });
 emit({ type: 'attempt.finished', provider: start, attempt: 1, outcome: 'quota' });
 emit({ type: 'provider.switched', from: start, to: other, reason: 'quota', detail: 'usage limit reached' });
 emit({ type: 'attempt.started', provider: other, attempt: 2 });

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, type ApiResult, type Task } from '../api/backlog-api';
 import type { FormState } from '../forms/form-state';
+import { startRun } from '../runs/runs-api';
 
 /**
  * Server actions behind every form. They call the API from the server; a 400 or 409 naming a field comes back as
@@ -32,6 +33,15 @@ function refreshPages(): void {
 }
 
 const PROJECT_FIELDS = ['name', 'repositoryPath'] as const;
+
+export async function startRunAction(taskId: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const provider = text(formData, 'provider');
+  if (provider !== 'claude' && provider !== 'codex') return { status: 'error', errors: { provider: 'Choose Claude or Codex.' }, values: { provider } };
+  const result = await startRun(taskId, provider);
+  if (!result.ok) return failure(result, { provider });
+  refreshPages();
+  redirect(`/runs/${result.data.run.id}`);
+}
 
 export async function createProjectAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const submitted = values(formData, PROJECT_FIELDS);

@@ -170,6 +170,7 @@ code {
 
 .site-header ul {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-lg);
   margin: 0;
   padding: 0;
@@ -606,6 +607,53 @@ button:disabled {
 }
 
 /* Loading */
+.run-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md) var(--space-xl);
+}
+
+.run-summary dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.run-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.run-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-left: var(--space-lg);
+}
+
+.run-events li {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.run-events time {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.run-events .run-switch {
+  border-left: var(--space-xs) solid var(--color-primary);
+}
+
+.run-events pre,
+.run-events li,
+.run-step,
+.run-summary dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .skeleton-page > div {
   display: flex;
   flex-direction: column;

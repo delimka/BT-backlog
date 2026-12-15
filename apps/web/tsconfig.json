@@ -11,6 +11,6 @@
     "incremental": true,
     "plugins": [{ "name": "next" }]
   },
-  "include": ["next-env.d.ts", "next.config.ts", "vitest.config.mts", "src", "test", ".next/types/**/*.ts"],
+  "include": ["next-env.d.ts", "next.config.ts", "vitest.config.mts", "playwright.config.ts", "src", "test", ".next/types/**/*.ts"],
   "exclude": ["node_modules"]
 }

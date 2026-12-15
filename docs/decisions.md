@@ -161,6 +161,18 @@ not before.
   matter, mapped like the import (`blocked` -> `todo`).
 - **The agent's environment** gets the API's environment without `POSTGRES_*`, `BT_*` and `API_PORT`.
 
+- **Live events** use `GET /runs/:id/events/stream`. `after=N` is exclusive (default 0); the browser's
+  `Last-Event-ID` header takes precedence on reconnect. Each `run-event` frame has its stored sequence as the
+  SSE `id` and the stored event row as JSON `data`. Replay drains every page before following new events.
+  A terminal run sends a `run-state` frame with the stored run result and closes, including failures without a
+  runtime finish event. `run-state` has no sequence ID.
+  Runtime JSON keys, including nested fields, retain their original spelling rather than the database
+  mapper's camelCase column convention.
+- **Streams poll stored events every 250 ms**, after the worker's 500 ms JSONL ingestion. They borrow a database
+  connection only for each query, respect response backpressure, send a heartbeat every 10 seconds, and close
+  after 60 seconds so a browser reconnects with its cursor. Disconnect and API shutdown stop the polling task;
+  neither stops the runtime. A database error closes the stream for replay on reconnect.
+
 ## Web (`apps/web`)
 
 - **`next` 16.5.1, `react` and `react-dom` 19.3.1**: the studio's web framework. The home page is a server
@@ -184,6 +196,12 @@ not before.
   written as text; colours come from the tokens in `globals.css` (light and dark).
 - The value lists (statuses, roles, priorities) are copied in `src/api/vocabulary.ts`;
   `test/vocabulary.test.ts` compares them with the API's. They move to a shared package when more code is shared.
+- **Run pages** load stored history on the server. Running pages subscribe through a same-origin Next.js route
+  that forwards the cursor and streams bytes without buffering. Its upstream connection timeout is 5 seconds
+  and its lifetime is bounded to 65 seconds; browser cancellation aborts upstream. Native SSE reconnects use
+  event IDs; a fatal HTTP response is retried with a fresh source and the latest cursor. Finished pages open
+  no stream. Current-step announcements exclude the elapsed-time ticks. Provider switches use explicit text
+  naming both providers and the runtime reason/detail, plus bold type and a border.
 - Dev dependencies: `@testing-library/react` 16.3.3 and `@testing-library/dom` 10.4.2 (component tests that query
   like a user), `jsdom` 31.3.0 (DOM for those tests), `@types/react` 19.3.3 and `@types/react-dom` 19.3.0.
 
@@ -201,7 +219,12 @@ not before.
   Without `.env` or a running database they fail (never skip) with one message that says what to start.
   Database tests create their own database with a random name (`bt_backlog_test_*`), migrate it and drop it at the
   end, so test files run in parallel and never touch the main database.
-- End-to-end tests will use Playwright (studio stack); it is added with the first E2E task, not before.
+- **Local browser checks:** `pnpm --filter @bt-backlog/web test:e2e` builds the API and runs Chromium with
+  Playwright 1.63.0 and axe-core 4.14.1 (development dependencies). The API runs in the test process on
+  127.0.0.1:3101 against a disposable migrated database; Next.js runs on 127.0.0.1:3100. The fake runtime waits
+  for the browser subscription before writing timestamped progress. The test measures writer-release-to-page
+  latency (an upper bound on JSONL-to-page latency), HTTP recovery, results, finished-page reloads, tab closure,
+  accessibility and reflow. No real provider is called. Chromium must already be installed locally.
 
 ## Lint
 

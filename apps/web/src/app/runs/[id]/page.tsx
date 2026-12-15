@@ -1,0 +1,26 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { LoadError } from '../../../backlog/LoadError';
+import { RunView } from '../../../runs/RunView';
+import { getRun, storedEvents } from '../../../runs/runs-api';
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Run' };
+
+export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const run = await getRun(id);
+  if (!run.ok) {
+    if (run.status === 404) notFound();
+    return <><h1>Run</h1><LoadError what="the run" message={run.message} /></>;
+  }
+  const events = await storedEvents(id);
+  return (
+    <>
+      <p className="breadcrumb"><Link href={`/tasks/${run.data.taskId}`}>Back to task</Link></p>
+      <h1>Run {run.data.id}</h1>
+      {events.ok ? <RunView key={`${run.data.id}:${run.data.status}:${events.data.at(-1)?.sequence ?? 0}`} initialRun={run.data} initialEvents={events.data} /> : <LoadError what="the run events" message={events.message} />}
+    </>
+  );
+}

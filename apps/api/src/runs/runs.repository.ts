@@ -141,14 +141,16 @@ export async function listRunningRuns(db: Kysely<Database>): Promise<Run[]> {
 
 /** Events after `after` (a sequence number), oldest first, at most `limit`. */
 export async function listRunEventsAfter(db: Kysely<Database>, runId: string, after: number, limit: number): Promise<RunEvent[]> {
-  return db
+  const rows = await db
     .selectFrom('runEvents')
-    .selectAll()
+    // The naming plugin maps nested JSON keys too. Text keeps the runtime's versioned payload untouched.
+    .select(['runId', 'sequence', 'schemaVersion', 'type', 'eventTime', 'readable', sql<string>`payload::text`.as('payload')])
     .where('runId', '=', runId)
     .where('sequence', '>', after)
     .orderBy('sequence')
     .limit(limit)
     .execute();
+  return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) as unknown }));
 }
 
 const providerOf = (value: unknown): Provider | undefined => (value === 'claude' || value === 'codex' ? value : undefined);
