@@ -9,21 +9,24 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Kysely } from 'kysely';
 import type { RunsConfig } from '../config';
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
-import { getHandoff } from '../handoffs/handoffs.repository';
+import { getHandoff, saveHandoff, sameHandoff } from '../handoffs/handoffs.repository';
 import { mapStatus } from '../import/task-file';
 import { lastLine, parseEventLine, readEventLines } from './run-events-file';
-import { HANDOFF_FILE, newRunPaths, runtimeLaunch, taskFileText, type RunPaths } from './runtime-launch';
+import { digest, invalidStatusWarning, readRunTaskFile, taskFileText, writeFileAtomic, type RunTaskFile } from './run-task-file';
+import { HANDOFF_FILE, newRunPaths, runtimeLaunch, type RunPaths } from './runtime-launch';
 import {
+  addRunWarnings,
   completeRun,
   getRun,
   listRunningRuns,
+  recordTaskFile,
   setRunPid,
   startRun,
   storeRunEvents,
@@ -67,17 +70,6 @@ function launchAbandoned(run: Run): boolean {
   return Date.now() - run.startedAt.getTime() > LAUNCH_GRACE_MS;
 }
 
-/** The status the runtime left in the task file, mapped to the backlog's statuses; undefined if unreadable. */
-function taskFileStatus(path: string | null): TaskStatus | undefined {
-  if (path === null) return undefined;
-  try {
-    const found = /^status:[ \t]*(.*)$/m.exec(readFileSync(path, 'utf8'));
-    return found === null ? undefined : mapStatus(found[1]).status;
-  } catch {
-    return undefined;
-  }
-}
-
 function commitLines(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
@@ -97,6 +89,8 @@ function commitLines(value: unknown): string[] {
 export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Runs');
   private readonly started = new Map<string, Started>();
+  /** Digest of each run's task file at the previous poll: a change is read once the file has stopped changing. */
+  private readonly seen = new Map<string, string>();
   private timer: NodeJS.Timeout | undefined;
   private polling = false;
 
@@ -125,7 +119,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
         `The project repository is not set up for runs: run "node <runtime>/src/run-task.ts --init" in ${repository}`,
       );
     }
-    const paths = newRunPaths(repository, task.id);
+    const paths = newRunPaths(repository);
     const result = await startRun(this.db, {
       taskId: task.id,
       startProvider: provider,
@@ -160,9 +154,12 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
   ): Promise<Run> {
     let descriptor: number | undefined;
     try {
-      mkdirSync(dirname(paths.taskFile), { recursive: true });
-      writeFileSync(paths.taskFile, taskFileText(task, provider, await getHandoff(this.db, task.id)), 'utf8');
-      descriptor = openSync(paths.logFile, 'a');
+      mkdirSync(paths.backlogDirectory, { recursive: true });
+      const text = taskFileText(task, provider, await getHandoff(this.db, task.id));
+      writeFileAtomic(paths.taskFile, text);
+      // The file as written is not a change to read back.
+      await recordTaskFile(this.db, run.id, digest(text));
+      descriptor = openSync(paths.logFile, 'w');
       const launch = runtimeLaunch({ ...this.runs, runtimeEntry }, repository, paths, provider, descriptor);
       const child = spawn(launch.command, launch.args, launch.options);
       const started: Started = { child, exitCode: null, exited: false, spawnError: null };
@@ -236,7 +233,10 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
         return;
       }
     }
-    if (!gone) return;
+    if (!gone) {
+      await this.readTaskFile(run, false);
+      return;
+    }
     const exitCode = local?.exitCode ?? null;
     const output = local?.spawnError ?? lastLine(run.logFile ?? '');
     await this.finish(run, {
@@ -263,7 +263,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
       });
       return;
     }
-    const reported = typeof payload['status'] === 'string' ? mapStatus(payload['status']).status : undefined;
+    const reported = typeof payload['status'] === 'string' ? payload['status'] : undefined;
     await this.finish(
       run,
       {
@@ -282,10 +282,59 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     );
   }
 
-  /** Finishes the run. The task takes the status the runtime reported, else the one in its task file. */
-  private async finish(run: Run, result: RunResult, reported?: TaskStatus): Promise<void> {
-    const status = reported ?? taskFileStatus(run.taskFile) ?? 'todo';
-    await completeRun(this.db, run.id, result, status);
+  /**
+   * Reads the handoff and status the agent left in the run's task file, when the file has changed since it was
+   * last read. During the run a change is read once the file is the same at two polls in a row, so a file caught
+   * half written is not taken for a damaged one; at the end (`final`) it is read at once. A good handoff that
+   * differs from the stored one replaces it (the stored one goes to the history); problems become run warnings.
+   */
+  private async readTaskFile(run: Run, final: boolean): Promise<RunTaskFile | undefined> {
+    if (run.taskFile === null) return undefined;
+    let text: string;
+    try {
+      text = readFileSync(run.taskFile, 'utf8');
+    } catch (error) {
+      if (final) {
+        const reason = (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error));
+        await addRunWarnings(this.db, run.id, [`The task file could not be read at the end of the run (${reason}); the handoff was not updated.`]);
+      }
+      return undefined;
+    }
+    const fileDigest = digest(text);
+    const read = readRunTaskFile(text);
+    if (fileDigest === run.taskFileDigest) return read;
+    const previous = this.seen.get(run.id);
+    this.seen.set(run.id, fileDigest);
+    if (!final && previous !== fileDigest) return undefined;
+
+    if (read.handoff !== undefined) {
+      const stored = await getHandoff(this.db, run.taskId);
+      if (stored === undefined || !sameHandoff(stored, read.handoff)) {
+        // The provider working when the change was seen; it follows the switches already stored.
+        const author = (await getRun(this.db, run.id))?.provider ?? run.provider;
+        await saveHandoff(this.db, run.taskId, { ...read.handoff, updatedBy: author });
+      }
+    }
+    await recordTaskFile(this.db, run.id, fileDigest, read.warnings);
+    run.taskFileDigest = fileDigest;
+    return read;
+  }
+
+  /**
+   * Finishes the run after reading its task file a last time. The task takes the status the runtime reported,
+   * else the one in the task file, if it is one of the app's statuses; an invalid status is ignored with a
+   * warning, and with no valid status the task goes back to `todo`.
+   */
+  private async finish(run: Run, result: RunResult, reported?: string): Promise<void> {
+    const file = await this.readTaskFile(run, true);
+    let status: TaskStatus | undefined;
+    if (reported !== undefined) {
+      const mapped = mapStatus(reported);
+      if (mapped.mapping === undefined) status = mapped.status;
+      else await addRunWarnings(this.db, run.id, [invalidStatusWarning(reported)]);
+    }
+    await completeRun(this.db, run.id, result, status ?? file?.status ?? 'todo');
     this.started.delete(run.id);
+    this.seen.delete(run.id);
   }
 }

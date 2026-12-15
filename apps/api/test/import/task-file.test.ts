@@ -16,7 +16,7 @@ describe('parseTaskFile', () => {
   it('maps a complete file: fields, description, checked criteria and handoff', () => {
     const task = parseFixture('alpha/tasks/001-complete.md');
     expect(task).toMatchObject({ title: 'Build the importer', role: 'developer', status: 'review', priority: 'medium' });
-    expect(task.description).toBe('## Context\nWhy this task exists.\n\n## Notes\nNever write to the source files.');
+    expect(task.description).toBe('## Context\n\nWhy this task exists.\n\n## Notes\n\nNever write to the source files.');
     expect(task.acceptanceCriteria).toBe('- [x] Reads every file\n- [ ] Writes a report\n- [X] Keeps checked boxes');
     expect(task.handoff).toEqual({
       done: '(on branch `task/001`): parser and report.\n- New: `import-tasks.ts`\n\n2026-12-15 (claude): follow-up note',
@@ -81,7 +81,7 @@ describe('parseTaskFile', () => {
 
   it('does not treat a ## line inside a code block as a section', () => {
     const result = parseTaskFile('---\ntitle: Code\n---\n\n## Context\n\n```md\n## Handoff\n```\n');
-    expect(result).toMatchObject({ ok: true, task: { description: '## Context\n```md\n## Handoff\n```', handoff: undefined } });
+    expect(result).toMatchObject({ ok: true, task: { description: '## Context\n\n```md\n## Handoff\n```', handoff: undefined } });
   });
 });
 

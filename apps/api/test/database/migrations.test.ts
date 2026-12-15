@@ -5,7 +5,7 @@ import { parseArgs } from '../../src/database/migrate-args';
 import type { Database } from '../../src/database/schema';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
 
-const APP_TABLES = ['approvals', 'handoffs', 'projects', 'roles', 'run_events', 'runs', 'tasks'];
+const APP_TABLES = ['approvals', 'handoff_history', 'handoffs', 'projects', 'roles', 'run_events', 'runs', 'tasks'];
 let testDb: TestDatabase;
 
 beforeAll(async () => {
@@ -47,6 +47,11 @@ describe('migrations', () => {
   });
 
   it('roll back one at a time to an empty schema and apply again', async () => {
+    expect(await columnExists(testDb.db, 'runs', 'warnings')).toBe(true);
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0005_handoff_sync']);
+    expect(await columnExists(testDb.db, 'runs', 'warnings')).toBe(false);
+    expect(await columnExists(testDb.db, 'runs', 'task_file_digest')).toBe(false);
+    expect(await appTables(testDb.db)).not.toContain('handoff_history');
     expect(await columnExists(testDb.db, 'runs', 'events_offset')).toBe(true);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0004_run_process']);
     expect(await columnExists(testDb.db, 'runs', 'events_offset')).toBe(false);
@@ -56,7 +61,7 @@ describe('migrations', () => {
     expect(await columnExists(testDb.db, 'approvals', 'status_on_approve')).toBe(false);
     expect(await columnExists(testDb.db, 'approvals', 'decided_by')).toBe(false);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0002_backlog_times']);
-    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES.filter((table) => table !== 'handoff_history'));
     expect(await columnExists(testDb.db, 'tasks', 'status_changed_at')).toBe(false);
     expect(await columnExists(testDb.db, 'projects', 'cancelled_at')).toBe(false);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0001_initial']);
@@ -68,6 +73,7 @@ describe('migrations', () => {
   it('rebuild drops the data and recreates every table', async () => {
     await testDb.db.insertInto('projects').values({ name: 'Rebuild', repositoryPath: 'C:/dev/rebuild' }).execute();
     expect(await rebuild(testDb.db)).toEqual([
+      'rolled back 0005_handoff_sync',
       'rolled back 0004_run_process',
       'rolled back 0003_approval_outcomes',
       'rolled back 0002_backlog_times',
@@ -76,6 +82,7 @@ describe('migrations', () => {
       'applied 0002_backlog_times',
       'applied 0003_approval_outcomes',
       'applied 0004_run_process',
+      'applied 0005_handoff_sync',
     ]);
     expect(await appTables(testDb.db)).toEqual(APP_TABLES);
     expect(await testDb.db.selectFrom('projects').selectAll().execute()).toEqual([]);

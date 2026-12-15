@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { SpawnOptions } from 'node:child_process';
 import { join } from 'node:path';
 import type { RunsConfig } from '../config';
-import type { Handoff, Task } from '../database/schema';
 import type { Provider } from '../database/vocabulary';
 
 /**
@@ -18,6 +17,11 @@ export interface RunPaths {
   runId: string;
   runDirectory: string;
   eventsFile: string;
+  /**
+   * The backlog's own folder for the run, beside the runtime's (which the runtime must create itself): the task
+   * file and the runtime's output. Kept after the run, so the last task file can be read by hand.
+   */
+  backlogDirectory: string;
   /** The runtime's own stdout and stderr. */
   logFile: string;
   taskFile: string;
@@ -25,43 +29,17 @@ export interface RunPaths {
   taskFileArgument: string;
 }
 
-export function newRunPaths(repository: string, taskId: string, runId = `backlog-${randomUUID().replaceAll('-', '')}`): RunPaths {
-  const backlog = join(repository, RUNS_FOLDER, BACKLOG_FOLDER);
-  const taskFileArgument = join(RUNS_FOLDER, BACKLOG_FOLDER, `task-${taskId}.md`).replaceAll('\\', '/');
+export function newRunPaths(repository: string, runId = `backlog-${randomUUID().replaceAll('-', '')}`): RunPaths {
+  const backlogArgument = [RUNS_FOLDER.replaceAll('\\', '/'), BACKLOG_FOLDER, runId].join('/');
   return {
     runId,
     runDirectory: join(repository, RUNS_FOLDER, runId),
     eventsFile: join(repository, RUNS_FOLDER, runId, 'events.jsonl'),
-    logFile: join(backlog, `${runId}.log`),
-    taskFile: join(repository, taskFileArgument),
-    taskFileArgument,
+    backlogDirectory: join(repository, backlogArgument),
+    logFile: join(repository, backlogArgument, 'runtime.log'),
+    taskFile: join(repository, backlogArgument, 'task.md'),
+    taskFileArgument: `${backlogArgument}/task.md`,
   };
-}
-
-const HANDOFF_LABELS: [keyof Handoff, string][] = [
-  ['done', 'Done'],
-  ['inProgress', 'In progress'],
-  ['nextSteps', 'Next steps'],
-  ['howToVerify', 'How to verify'],
-  ['openQuestions', 'Open questions / blockers'],
-];
-
-/** One line per value: a handoff list item cannot hold a line break. */
-const flat = (text: string) => text.replace(/\s*\r?\n\s*/g, ' ').trim();
-
-/**
- * The task as the runtime reads it: front matter with unquoted `status` and `provider` (the runtime updates
- * both), then the task text and its handoff. The database stays the source; this file is written for each run.
- */
-export function taskFileText(task: Task, provider: Provider, handoff: Handoff | undefined): string {
-  const parts = ['---', 'status: in_progress', `provider: ${provider}`, '---', '', `# ${flat(task.title)}`, ''];
-  if (task.description.trim() !== '') parts.push(task.description.trim(), '');
-  if (task.acceptanceCriteria.trim() !== '') parts.push('## Acceptance criteria', '', task.acceptanceCriteria.trim(), '');
-  parts.push('## Handoff', '');
-  for (const [field, label] of HANDOFF_LABELS) {
-    parts.push(`- **${label}:** ${handoff === undefined ? '' : flat(String(handoff[field]))}`.trimEnd());
-  }
-  return parts.join('\n') + '\n';
 }
 
 /** Variables the API itself uses. The agent's environment must not carry the database password. */

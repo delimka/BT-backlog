@@ -58,6 +58,20 @@ export interface HandoffsTable {
   updatedBy: string;
 }
 
+/** Earlier versions of a task's handoff, written when a save replaces the current one (migration 0005). */
+export interface HandoffHistoryTable {
+  id: Id;
+  taskId: ColumnType<string, string, never>;
+  done: string;
+  inProgress: string;
+  nextSteps: string;
+  howToVerify: string;
+  openQuestions: string;
+  updatedAt: ColumnType<Date, Date, never>;
+  updatedBy: string;
+  replacedAt: ColumnType<Date, Date | undefined, never>;
+}
+
 export interface RunsTable {
   id: Id;
   taskId: ColumnType<string, string, never>;
@@ -81,6 +95,10 @@ export interface RunsTable {
   eventsRead: Generated<number>;
   exitCode: number | null;
   failureReason: string | null;
+  /** SHA-256 of the task file as last written or read, so the worker reads only changed files (migration 0005). */
+  taskFileDigest: string | null;
+  /** Problems with the task file the agent wrote: a handoff not stored, a status ignored. */
+  warnings: Generated<string[]>;
 }
 
 export interface RunEventsTable {
@@ -117,6 +135,7 @@ export interface Database {
   roles: RolesTable;
   tasks: TasksTable;
   handoffs: HandoffsTable;
+  handoffHistory: HandoffHistoryTable;
   runs: RunsTable;
   runEvents: RunEventsTable;
   approvals: ApprovalsTable;
@@ -127,6 +146,7 @@ export type Task = Selectable<TasksTable>;
 export type NewTask = Insertable<TasksTable>;
 export type TaskUpdate = Updateable<TasksTable>;
 export type Handoff = Selectable<HandoffsTable>;
+export type HandoffVersion = Selectable<HandoffHistoryTable>;
 export type Run = Selectable<RunsTable>;
 export type RunEvent = Selectable<RunEventsTable>;
 export type Approval = Selectable<ApprovalsTable>;

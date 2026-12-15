@@ -21,11 +21,17 @@ export interface ParsedTaskFile {
   title: string;
   role: Role;
   status: TaskStatus;
+  /** The status as written in the front matter (comment and quotes removed); empty when missing. */
+  writtenStatus: string;
+  /** False when the written status is not one of the app's statuses and was mapped. */
+  statusValid: boolean;
   priority: TaskPriority;
   description: string;
   acceptanceCriteria: string;
   /** Undefined when the file has no handoff section or every handoff field is empty. */
   handoff: ParsedHandoff | undefined;
+  /** How the handoff section was written, for readers that refuse a damaged one (a run's task file). */
+  handoffShape: HandoffShape;
   /** Every value that was changed to fit the app, in words, for the import report. */
   mappings: string[];
 }
@@ -65,7 +71,16 @@ export const STATUS_MAPPING: Readonly<Record<string, TaskStatus>> = {
 /** Role used when the file names none of the app's roles. */
 export const DEFAULT_ROLE: Role = 'developer';
 
-type HandoffField = Exclude<keyof ParsedHandoff, 'updatedBy'>;
+export type HandoffField = Exclude<keyof ParsedHandoff, 'updatedBy'>;
+
+export interface HandoffShape {
+  /** Number of `## Handoff` sections. */
+  sections: number;
+  /** Template labels in the order they appear (`lastUpdated` included); a repeated label appears twice. */
+  labels: (HandoffField | 'lastUpdated')[];
+  /** Entries without a template label: other bold labels and text outside the list. */
+  unlabelled: number;
+}
 
 /** Bold labels of the handoff list, matched at the start of the label (`Done (uncommitted):` is `done`). */
 const HANDOFF_LABELS: readonly [RegExp, HandoffField | 'lastUpdated'][] = [
@@ -111,6 +126,8 @@ function parseFrontMatter(lines: readonly string[]): { ok: true; fields: Map<str
 
 interface Section {
   heading: string;
+  /** The heading line as written. */
+  raw: string;
   lines: string[];
 }
 
@@ -123,7 +140,7 @@ function splitSections(lines: readonly string[]): { intro: string[]; sections: S
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     const heading = inFence ? null : /^##\s+(.+?)\s*#*\s*$/.exec(line);
     if (heading !== null) {
-      sections.push({ heading: heading[1]!, lines: [] });
+      sections.push({ heading: heading[1]!, raw: line, lines: [] });
     } else if (sections.length === 0) {
       intro.push(line);
     } else {
@@ -175,30 +192,37 @@ function mapPriority(raw: string | undefined): { priority: TaskPriority; mapping
   return { priority: 'medium', mapping: `priority "${value}" is unknown -> medium` };
 }
 
-/** Removes the smallest common indentation from continuation lines, so nested lists keep their shape. */
-function dedent(lines: readonly string[]): string[] {
-  const indents = lines.filter((line) => line.trim() !== '').map((line) => /^\s*/.exec(line)![0].length);
-  const common = indents.length === 0 ? 0 : Math.min(...indents);
-  return lines.map((line) => line.slice(common));
+/**
+ * Removes a list item's continuation indentation: at most the width of its marker (`- ` is 2), as Markdown reads
+ * it. Deeper indentation belongs to the text (a nested list), so a value with indented lines survives a round trip.
+ */
+function dedent(lines: readonly string[], width: number): string[] {
+  return lines.map((line) => line.slice(Math.min(width, /^[ \t]*/.exec(line)![0].length)));
 }
 
 /**
  * Reads the `## Handoff` list: `- **Label:** text` items, each followed by indented continuation lines. Items
  * whose label is not one of the template's (dated notes, for example) are kept under "Done" and reported.
  */
-export function parseHandoff(lines: readonly string[], mappings: string[]): ParsedHandoff | undefined {
+export function parseHandoff(
+  lines: readonly string[],
+  mappings: string[],
+  shape: Pick<HandoffShape, 'labels' | 'unlabelled'> = { labels: [], unlabelled: 0 },
+): ParsedHandoff | undefined {
   const values: Record<HandoffField, string[]> = { done: [], inProgress: [], nextSteps: [], howToVerify: [], openQuestions: [] };
   let updatedBy: string | undefined;
-  let current: { field: HandoffField; lines: string[] } | undefined;
-  const items: { field: HandoffField; lines: string[] }[] = [];
+  let current: { field: HandoffField; lines: string[]; width: number } | undefined;
+  const items: { field: HandoffField; lines: string[]; width: number }[] = [];
   let extra = 0;
 
   for (const line of lines) {
-    const item = /^[-*]\s+\*\*(.+?)\*\*:?\s*(.*)$/.exec(line);
+    const item = /^([-*]\s+)\*\*(.+?)\*\*:?\s*(.*)$/.exec(line);
     if (item !== null) {
-      const label = item[1]!.replace(/:\s*$/, '').trim();
-      const rest = item[2]!.trim();
+      const width = item[1]!.length;
+      const label = item[2]!.replace(/:\s*$/, '').trim();
+      const rest = item[3]!.trim();
       const known = HANDOFF_LABELS.find(([pattern]) => pattern.test(label.toLowerCase()));
+      if (known !== undefined) shape.labels.push(known[1]);
       if (known?.[1] === 'lastUpdated') {
         updatedBy = /\bby\s+([A-Za-z][\w.-]*)/.exec(rest)?.[1]?.toLowerCase();
         current = undefined;
@@ -206,11 +230,11 @@ export function parseHandoff(lines: readonly string[], mappings: string[]): Pars
       }
       if (known === undefined) {
         extra += 1;
-        current = { field: 'done', lines: [`${label}: ${rest}`.trim()] };
+        current = { field: 'done', lines: [`${label}: ${rest}`.trim()], width };
       } else {
         // A label with extra words ("Done (uncommitted, on branch x):") keeps those words in the text.
         const qualifier = label.slice(label.toLowerCase().match(known[0])![0].length).trim();
-        current = { field: known[1], lines: [qualifier === '' ? rest : `${qualifier}: ${rest}`.trim()] };
+        current = { field: known[1], lines: [qualifier === '' ? rest : `${qualifier}: ${rest}`.trim()], width };
       }
       items.push(current);
       continue;
@@ -222,15 +246,16 @@ export function parseHandoff(lines: readonly string[], mappings: string[]): Pars
     // Template hint (`_Updated by the agent…_`) and stray text outside the list.
     if (line.trim() === '' || /^_.*_$/.test(line.trim())) continue;
     extra += 1;
-    current = { field: 'done', lines: [line.trim()] };
+    current = { field: 'done', lines: [line.trim()], width: 0 };
     items.push(current);
   }
 
   for (const item of items) {
     const [first = '', ...rest] = item.lines;
-    const text = [first, ...dedent(rest)].join('\n').trim();
+    const text = [first, ...dedent(rest, item.width)].join('\n').trim();
     if (text !== '') values[item.field].push(text);
   }
+  shape.unlabelled += extra;
   if (extra > 0) mappings.push(`handoff: ${extra} entr${extra === 1 ? 'y' : 'ies'} without a template label kept under Done`);
 
   const handoff: ParsedHandoff = {
@@ -279,19 +304,34 @@ export function parseTaskFile(content: string): ParseResult {
   const handoffs = sections.filter((section) => isSection(section, /^handoff\b/));
   const rest = sections.filter((section) => !criteria.includes(section) && !handoffs.includes(section));
 
-  const description = [trimBlock(bodyIntro), ...rest.map((section) => `## ${section.heading}\n${trimBlock(section.lines)}`)]
-    .filter((block) => block.trim() !== '')
-    .join('\n\n')
-    .trim();
+  // The text outside the criteria and handoff sections, as written, so a description written back to a file reads
+  // back the same.
+  const description = trimBlock([...bodyIntro, ...rest.flatMap((section) => [section.raw, ...section.lines])]);
   const acceptanceCriteria = criteria.map((section) => trimBlock(section.lines)).join('\n\n').trim();
 
   let handoff: ParsedHandoff | undefined;
+  const handoffShape: HandoffShape = { sections: handoffs.length, labels: [], unlabelled: 0 };
   if (handoffs.length === 0) {
     mappings.push('no ## Handoff section: no handoff stored');
   } else {
-    handoff = parseHandoff(handoffs.flatMap((section) => section.lines), mappings);
+    handoff = parseHandoff(handoffs.flatMap((section) => section.lines), mappings, handoffShape);
     if (handoff === undefined) mappings.push('## Handoff section is empty: no handoff stored');
   }
 
-  return { ok: true, task: { title, role, status, priority, description, acceptanceCriteria, handoff, mappings } };
+  return {
+    ok: true,
+    task: {
+      title,
+      role,
+      status,
+      writtenStatus: withoutComment(unquote(front.fields.get('status') ?? '')),
+      statusValid: statusMapping === undefined,
+      priority,
+      description,
+      acceptanceCriteria,
+      handoff,
+      handoffShape,
+      mappings,
+    },
+  };
 }

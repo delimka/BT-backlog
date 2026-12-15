@@ -220,3 +220,21 @@ export async function completeRun(
     return run;
   });
 }
+
+/** The run's warnings with the new ones appended; one already on the run is not added again. */
+const withWarnings = (warnings: readonly string[]) => sql<string[]>`warnings || ARRAY(
+  SELECT warning FROM unnest(${[...warnings]}::text[]) WITH ORDINALITY AS added(warning, position)
+  WHERE NOT (warning = ANY (warnings)) ORDER BY position)`;
+
+/**
+ * Records the task file the worker has read or written (its digest) and adds the warnings it gave to the run, so
+ * a file damaged the same way twice shows its warning once.
+ */
+export async function recordTaskFile(db: Kysely<Database>, id: string, digest: string, warnings: readonly string[] = []): Promise<void> {
+  await db.updateTable('runs').set({ taskFileDigest: digest, warnings: withWarnings(warnings) }).where('id', '=', id).execute();
+}
+
+export async function addRunWarnings(db: Kysely<Database>, id: string, warnings: readonly string[]): Promise<void> {
+  if (warnings.length === 0) return;
+  await db.updateTable('runs').set({ warnings: withWarnings(warnings) }).where('id', '=', id).execute();
+}
