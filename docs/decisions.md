@@ -90,6 +90,13 @@ not before.
 - Deleting a project, task or run that has history is refused (`ON DELETE RESTRICT`); handoffs and run events are
   deleted with their task or run.
 
+- **Approval outcomes (migration 0003, task 009).** A request names the status an approval gives the task
+  (`status_on_approve`, default `todo`; `waiting_for_approval` is refused because it would wait for nothing); a
+  decision stores `decided_by` (`owner`: one user, no login) and the status the task got
+  (`status_after_decision`). A partial unique index allows one pending request per task, so deciding it says
+  without ambiguity where the task goes; a second request answers 409 until the first is decided. Request and
+  decision change the approval and the task in one transaction.
+
 ## API (`apps/api`)
 
 - **`@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` 12.6.3**: NestJS, the studio's API framework
@@ -153,6 +160,16 @@ not before.
   these scripts, not with `npx next`.
 - `agentRules: false` and `experimental.agentUpgrade: false` in `next.config.ts`: `next dev` otherwise writes an
   `AGENTS.md` file with its own instructions for AI agents into the app folder.
+- **Backlog UI (task 004).** Pages are server components that read the API on each request
+  (`src/api/backlog-api.ts`, 5 s timeout, results instead of exceptions so each list has an error state). Forms
+  post to server actions (`src/app/actions.ts`), which call the API and return its field errors; the forms show
+  them under the field (`aria-describedby`, `aria-invalid`) and in a focused error summary. Client components
+  are only the forms, the reorderable task list and the confirm button. Filters are in the URL. Reordering uses
+  the browser's drag and drop plus Up and Down buttons, no library; a filtered list moves a task past the
+  neighbouring visible task. Each route has its own loading placeholder shaped like the page. Status is always
+  written as text; colours come from the tokens in `globals.css` (light and dark).
+- The value lists (statuses, roles, priorities) are copied in `src/api/vocabulary.ts`;
+  `test/vocabulary.test.ts` compares them with the API's. They move to a shared package when more code is shared.
 - Dev dependencies: `@testing-library/react` 16.3.3 and `@testing-library/dom` 10.4.2 (component tests that query
   like a user), `jsdom` 31.3.0 (DOM for those tests), `@types/react` 19.3.3 and `@types/react-dom` 19.3.0.
 

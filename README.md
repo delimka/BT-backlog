@@ -4,9 +4,10 @@ I run AI coding agents (Claude Code and Codex) on my own PC. Their tasks, handof
 over markdown files and terminal windows. This app is meant to put them in one place: a backlog of tasks, a live
 view of a running agent, the handoff it leaves, and the approvals I have to decide.
 
-Right now it is the skeleton, the data model and the backlog API: a Next.js page that shows whether the API and
-the database are up, a NestJS API with a health check and endpoints for projects and tasks, PostgreSQL in Docker
-with tables for projects, tasks, handoffs, runs, run events and approvals, and backup and restore scripts.
+Right now it has the backlog and approvals: web pages for projects, tasks (create, edit, filter, reorder by drag or
+keyboard) and approval requests, a NestJS API behind them, a one-time import of the studio's markdown task files,
+PostgreSQL in Docker with tables for projects, tasks, handoffs, runs, run events and approvals, and backup and
+restore scripts. Starting agent runs and the live run view wait for the runtime's event schema.
 
 ## Local only
 
@@ -46,7 +47,9 @@ pnpm dev:api    # builds and starts the API on http://127.0.0.1:3001
 pnpm dev:web    # starts the web app on http://127.0.0.1:3000
 ```
 
-Open http://127.0.0.1:3000. The page says whether the API and the database answer. `GET /health` on the API
+Open http://127.0.0.1:3000: the projects, with whether the API and the database answer. A project page lists its
+tasks (filter by status and role in the URL, reorder by dragging or with Up and Down); a task page shows its
+handoff and approval requests and edits the task; Approvals lists the pending requests. `GET /health` on the API
 returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot be reached.
 
 ### Backlog API
@@ -62,6 +65,11 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `GET /tasks/:id`, `PATCH /tasks/:id` | read a task, change its text, role, priority or status |
 | `POST /tasks/:id/cancel` | set the status to `cancelled` |
 | `POST /tasks/:id/move` | move a task to `position` (0-based) within its project; returns the project's tasks in order |
+| `GET /tasks/:id/handoff` | the task's current handoff, or `{"handoff": null}` |
+| `POST /tasks/:id/approvals` | request an approval: `request`, optional `evidence`, `statusOnApprove` (default `todo`); sets the task to `waiting_for_approval`; 409 while one is pending |
+| `GET /approvals?taskId=&pending=true\|false` | requests with their task and project; pending oldest first, then decided newest first |
+| `GET /approvals/:id` | read one request |
+| `POST /approvals/:id/decide` | `decision` (`approved`/`rejected`), required `comment`, optional `status` for a rejection (default `todo`); an approval moves the task to `statusOnApprove`; a second decision answers 409 |
 
 Tasks carry `statusChangedAt`, the time of their last status change. Invalid input returns 400 with the
 message and the `field` it is about; unknown ids return 404.
