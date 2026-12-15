@@ -189,8 +189,8 @@ describe('approvals', () => {
     const taskId = await anyTaskId();
     await expect(
       sql`
-        INSERT INTO approvals (task_id, request, decision, comment, decided_at)
-        VALUES (${taskId}, 'Release?', 'approved', '  ', now())
+        INSERT INTO approvals (task_id, request, decision, comment, decided_at, decided_by)
+        VALUES (${taskId}, 'Release?', 'approved', '  ', now(), 'owner')
       `.execute(testDb.db),
     ).rejects.toThrow(/approvals_decision_complete/);
   });
@@ -199,8 +199,8 @@ describe('approvals', () => {
     const taskId = await anyTaskId();
     await expect(
       sql`
-        INSERT INTO approvals (task_id, request, decision, comment, decided_at)
-        VALUES (${taskId}, 'Release?', 'maybe', 'Not sure', now())
+        INSERT INTO approvals (task_id, request, decision, comment, decided_at, decided_by)
+        VALUES (${taskId}, 'Release?', 'maybe', 'Not sure', now(), 'owner')
       `.execute(testDb.db),
     ).rejects.toThrow(/approvals_decision_check/);
   });
