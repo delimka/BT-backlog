@@ -68,7 +68,9 @@ test('smoke: shows a JSONL event within two seconds, switches providers and relo
   const visible = Date.now();
   expect(visible - released).toBeLessThan(2000);
   console.log(`JSONL-to-page upper bound: ${visible - released} ms (includes writer release delay)`);
-  await expect(page.getByText(/Provider switch: Claude stopped.*usage limit reached.*Codex continues/)).toBeVisible();
+  // While the run is live the status line repeats the switch; check the event itself.
+  await expect(page.getByRole('list', { name: 'Run events' })
+    .getByText(/Provider switch: Claude stopped.*usage limit reached.*Codex continues/)).toBeVisible();
   await expect(page.getByText('Succeeded', { exact: true })).toBeVisible();
   await expect(page.getByText('Implemented the change.', { exact: true })).toBeVisible();
   await expect(page.getByText('abc123 Add the change', { exact: true })).toBeVisible();
