@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { saveHandoff } from '../../src/handoffs/handoffs.repository';
 import { startServer } from '../../src/server';
 import { requireTestDatabase } from '../support/test-database';
 import { startTestApi, type TestApi } from '../support/test-api';
@@ -313,5 +314,30 @@ describe('errors', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('GET /tasks/:id/handoff', () => {
+  it('answers null for a task without a handoff and 404 for an unknown task', async () => {
+    const task = await createTask({ title: 'No handoff' });
+    const response = await api.request('GET', `/tasks/${task.id}/handoff`);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ handoff: null });
+    expect((await api.request('GET', '/tasks/999999/handoff')).status).toBe(404);
+    expect((await api.request('GET', '/tasks/abc/handoff')).status).toBe(404);
+  });
+
+  it('returns the stored handoff with its author', async () => {
+    const task = await createTask({ title: 'With handoff' });
+    await saveHandoff(api.testDb.db, task.id, {
+      done: 'Parser',
+      inProgress: '',
+      nextSteps: 'Report',
+      howToVerify: 'pnpm test',
+      openQuestions: '',
+      updatedBy: 'codex',
+    });
+    const response = await api.request('GET', `/tasks/${task.id}/handoff`);
+    expect(response.body).toMatchObject({ handoff: { taskId: task.id, done: 'Parser', nextSteps: 'Report', updatedBy: 'codex' } });
   });
 });
