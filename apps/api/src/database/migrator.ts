@@ -3,12 +3,14 @@ import { Migrator, NO_MIGRATIONS, type Migration, type MigrationResultSet } from
 import { initial } from './migrations/0001-initial';
 import { backlogTimes } from './migrations/0002-backlog-times';
 import { approvalOutcomes } from './migrations/0003-approval-outcomes';
+import { runProcess } from './migrations/0004-run-process';
 
 /** Every migration, in order. Names sort alphabetically; never rename or edit one that has been applied. */
 export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0001_initial': initial,
   '0002_backlog_times': backlogTimes,
   '0003_approval_outcomes': approvalOutcomes,
+  '0004_run_process': runProcess,
 };
 
 // Migrations work on any schema state, so they take Kysely<any>, as the Kysely migration docs do;

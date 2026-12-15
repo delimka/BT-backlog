@@ -47,6 +47,10 @@ describe('migrations', () => {
   });
 
   it('roll back one at a time to an empty schema and apply again', async () => {
+    expect(await columnExists(testDb.db, 'runs', 'events_offset')).toBe(true);
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0004_run_process']);
+    expect(await columnExists(testDb.db, 'runs', 'events_offset')).toBe(false);
+    expect(await columnExists(testDb.db, 'run_events', 'readable')).toBe(false);
     expect(await columnExists(testDb.db, 'approvals', 'status_on_approve')).toBe(true);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0003_approval_outcomes']);
     expect(await columnExists(testDb.db, 'approvals', 'status_on_approve')).toBe(false);
@@ -64,12 +68,14 @@ describe('migrations', () => {
   it('rebuild drops the data and recreates every table', async () => {
     await testDb.db.insertInto('projects').values({ name: 'Rebuild', repositoryPath: 'C:/dev/rebuild' }).execute();
     expect(await rebuild(testDb.db)).toEqual([
+      'rolled back 0004_run_process',
       'rolled back 0003_approval_outcomes',
       'rolled back 0002_backlog_times',
       'rolled back 0001_initial',
       'applied 0001_initial',
       'applied 0002_backlog_times',
       'applied 0003_approval_outcomes',
+      'applied 0004_run_process',
     ]);
     expect(await appTables(testDb.db)).toEqual(APP_TABLES);
     expect(await testDb.db.selectFrom('projects').selectAll().execute()).toEqual([]);

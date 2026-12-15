@@ -18,7 +18,23 @@ describe('readApiConfig', () => {
         password: 'example-password',
         database: 'backlog',
       },
+      runs: { runtimeEntry: null, profile: null, timeoutSeconds: 3600 },
     });
+  });
+
+  it('reads the run settings', () => {
+    const config = readApiConfig({
+      ...complete,
+      BT_RUNTIME_ENTRY: ' C:/dev/runtime/src/run-task.ts ',
+      BT_AGENT_PROFILE: 'C:/dev/agent-config/developer.json',
+      BT_RUN_TIMEOUT_SECONDS: '600',
+    });
+    expect(config.runs).toEqual({
+      runtimeEntry: 'C:/dev/runtime/src/run-task.ts',
+      profile: 'C:/dev/agent-config/developer.json',
+      timeoutSeconds: 600,
+    });
+    expect(() => readApiConfig({ ...complete, BT_RUN_TIMEOUT_SECONDS: '0' })).toThrow('BT_RUN_TIMEOUT_SECONDS');
   });
 
   it('reads ports from the environment', () => {

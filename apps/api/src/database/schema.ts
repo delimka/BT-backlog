@@ -70,6 +70,17 @@ export interface RunsTable {
   finishedAt: Date | null;
   finalMessage: string | null;
   commits: Generated<string[]>;
+  /** The runtime's run folder, its events.jsonl, the runtime's own output and the task file it runs. */
+  runDirectory: string | null;
+  eventsFile: string | null;
+  logFile: string | null;
+  taskFile: string | null;
+  pid: number | null;
+  /** Bytes and lines of the events file already stored; a restarted worker continues from here. */
+  eventsOffset: ColumnType<string, string | undefined, string>;
+  eventsRead: Generated<number>;
+  exitCode: number | null;
+  failureReason: string | null;
 }
 
 export interface RunEventsTable {
@@ -80,6 +91,8 @@ export interface RunEventsTable {
   /** The event as the runtime wrote it; its fields are defined by the runtime's JSONL schema, not here. */
   payload: ColumnType<unknown, string, never>;
   eventTime: ColumnType<Date, Date, never>;
+  /** False when the line was not JSON or had an unknown schema version; the payload then holds it raw. */
+  readable: ColumnType<boolean, boolean | undefined, never>;
 }
 
 export interface ApprovalsTable {

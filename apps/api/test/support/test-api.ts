@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { AddressInfo } from 'node:net';
+import type { RunsConfig } from '../../src/config';
 import { migrateToLatest } from '../../src/database/migrator';
 import { startServer } from '../../src/server';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from './test-database';
@@ -18,13 +19,16 @@ export interface TestApi {
 }
 
 /** Starts the API on a free loopback port against a fresh, migrated test database. */
-export async function startTestApi(start: string): Promise<TestApi> {
+export async function startTestApi(start: string, runs?: RunsConfig): Promise<TestApi> {
   const config = await requireTestDatabase(start);
   const testDb = await createTestDatabase(config);
   let app: INestApplication | undefined;
   try {
     await migrateToLatest(testDb.db);
-    app = await startServer({ port: 0, database: { ...config.database, database: testDb.name } }, { logLevel: 'silent' });
+    app = await startServer(
+      { port: 0, database: { ...config.database, database: testDb.name }, ...(runs === undefined ? {} : { runs }) },
+      { logLevel: 'silent' },
+    );
   } catch (error) {
     await testDb.drop();
     throw error;

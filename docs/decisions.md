@@ -147,6 +147,20 @@ not before.
   items without a template label (dated notes) are kept under Done; `Last updated … by <author>` gives the
   author, otherwise `import`. Every mapping applied is printed per file.
 
+### Runs (task 006)
+
+- **The runtime is a separate process, started per run.** The API runs `node <runtime>/src/run-task.ts` with
+  `--run-id`, so it knows the run folder before the runtime creates it, and reads `events.jsonl` there every
+  500 ms. No IPC and no shared library: the JSONL file is the contract (`bt-run-events/1`).
+- **Detached and hidden.** An API restart does not stop agents. The read position (bytes and lines) is stored
+  with the events in one transaction, so a restart neither skips nor repeats lines. A run whose process is gone
+  without a finish event is failed with the exit code (when this API started it) and the runtime's last log line.
+- **Sequence = line number.** The runtime's `seq` equals the line number; using the line number keeps unreadable
+  lines (not JSON, unknown schema) in order too. A stored line read again with a different payload fails the run.
+- **Task status after a run** comes from the runtime's `run.finished` status, else from the task file's front
+  matter, mapped like the import (`blocked` -> `todo`).
+- **The agent's environment** gets the API's environment without `POSTGRES_*`, `BT_*` and `API_PORT`.
+
 ## Web (`apps/web`)
 
 - **`next` 16.5.1, `react` and `react-dom` 19.3.1**: the studio's web framework. The home page is a server

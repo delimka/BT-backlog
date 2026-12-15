@@ -66,6 +66,10 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `POST /tasks/:id/cancel` | set the status to `cancelled` |
 | `POST /tasks/:id/move` | move a task to `position` (0-based) within its project; returns the project's tasks in order |
 | `GET /tasks/:id/handoff` | the task's current handoff, or `{"handoff": null}` |
+| `POST /tasks/:id/runs` | `{"provider": "claude"}` starts the task through the agent runtime (see "Agent runs") |
+| `GET /tasks/:id/runs` | the task's runs, newest first |
+| `GET /runs/:id` | one run: status, current provider, final message, commits, failure reason |
+| `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, up to 500 |
 | `POST /tasks/:id/approvals` | request an approval: `request`, optional `evidence`, `statusOnApprove` (default `todo`); sets the task to `waiting_for_approval`; 409 while one is pending |
 | `GET /approvals?taskId=&pending=true\|false` | requests with their task and project; pending oldest first, then decided newest first |
 | `GET /approvals/:id` | read one request |
@@ -78,6 +82,17 @@ message and the `field` it is about; unknown ids return 404.
 curl -s -X POST http://127.0.0.1:3001/projects -H 'content-type: application/json' \
   -d '{"name":"Backlog","repositoryPath":"C:/dev/bt-backlog"}'
 ```
+
+## Agent runs
+
+The API starts a task through the agent runtime (a separate repository) and stores its events as they are
+written. Set `BT_RUNTIME_ENTRY` in `.env` to the runtime's `src/run-task.ts`; optionally `BT_AGENT_PROFILE` (an
+agent config passed as `--profile`) and `BT_RUN_TIMEOUT_SECONDS`. Each project repository needs the runtime's
+setup once (`node <runtime>/src/run-task.ts --init` in it), which ignores `docs/HANDOFF.md` and
+`docs/.agent-runs/`. The API writes the task file and the runtime's log under `docs/.agent-runs/backlog/`.
+
+The runtime runs hidden and detached, so it keeps going when the API stops; on its next start the API continues
+reading the run's events from where it stopped.
 
 ## Import the studio's task files
 
