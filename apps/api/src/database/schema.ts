@@ -90,6 +90,12 @@ export interface ApprovalsTable {
   decision: ApprovalDecision | null;
   comment: string | null;
   decidedAt: Date | null;
+  /** The task status an approval moves the task to (migration 0003). */
+  statusOnApprove: Generated<TaskStatus>;
+  /** The status the task got when the request was decided; null while pending. */
+  statusAfterDecision: TaskStatus | null;
+  /** Who decided; "owner" in the single-user app. Null while pending. */
+  decidedBy: string | null;
   createdAt: CreatedAt;
 }
 
