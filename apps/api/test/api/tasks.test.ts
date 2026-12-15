@@ -85,6 +85,9 @@ describe('POST /tasks', () => {
     [{ projectId: '1', title: 'T', role: 'developer', department: 'finance' }, 'department', 'department is set from role'],
     [{ projectId: '1', title: 'T', role: 'developer', position: 0 }, 'position', 'position is changed by POST /tasks/:id/move'],
     [{ projectId: '1', title: 'T', role: 'developer', sourceFile: 'a.md' }, 'sourceFile', 'sourceFile is set only by the markdown import'],
+    [{ projectId: '1', title: 't'.repeat(301), role: 'developer' }, 'title', 'title must be at most 300 characters'],
+    [{ projectId: '1', title: 'T', role: 'developer', description: 'a\u0000' }, 'description', 'description must not contain a NUL character'],
+    [{ projectId: '1', title: 'T', role: 'developer', acceptanceCriteria: 'c'.repeat(20001) }, 'acceptanceCriteria', 'acceptanceCriteria must be at most 20000 characters'],
   ])('answers 400 naming the field for %j', async (body, field, message) => {
     const response = await api.request('POST', '/tasks', body);
     expect(response.status).toBe(400);

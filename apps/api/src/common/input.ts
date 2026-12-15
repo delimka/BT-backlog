@@ -16,6 +16,13 @@ export class InputError extends Error {
 
 export type Fields = Record<string, unknown>;
 
+/**
+ * Longest accepted text per field, in characters. Keeps names within the unique index row limit and stops
+ * oversized bodies from reaching the database. Fields not listed get `DEFAULT_MAX_LENGTH`.
+ */
+const MAX_LENGTH: Readonly<Record<string, number>> = { name: 200, repositoryPath: 1000, title: 300 };
+const DEFAULT_MAX_LENGTH = 20000;
+
 /** The largest PostgreSQL `bigint`; ids above it cannot exist. */
 const MAX_ID = 9223372036854775807n;
 
@@ -33,7 +40,7 @@ export function readFields(
     throw new InputError(what, `${what} must be a JSON object`);
   }
   for (const field of Object.keys(input)) {
-    const reason = readOnly[field];
+    const reason = Object.hasOwn(readOnly, field) ? readOnly[field] : undefined;
     if (reason !== undefined) throw new InputError(field, `${field} ${reason}`);
     if (!allowed.includes(field)) throw new InputError(field, `${field} is not a known field`);
   }
@@ -53,7 +60,12 @@ export function optionalText(fields: Fields, field: string): string | undefined 
   const value = fields[field];
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw new InputError(field, `${field} must be a string`);
-  return value.trim();
+  // PostgreSQL text cannot hold NUL; without this check the insert fails with a 500.
+  if (value.includes('\u0000')) throw new InputError(field, `${field} must not contain a NUL character`);
+  const text = value.trim();
+  const max = Object.hasOwn(MAX_LENGTH, field) ? MAX_LENGTH[field]! : DEFAULT_MAX_LENGTH;
+  if (text.length > max) throw new InputError(field, `${field} must be at most ${max} characters`);
+  return text;
 }
 
 /** Like `requiredText`, but the field may be absent. */

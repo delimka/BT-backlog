@@ -43,6 +43,9 @@ describe('POST /projects', () => {
     [{ name: 'X', repositoryPath: 'C:/x', owner: 'me' }, 'owner', 'owner is not a known field'],
     [{ name: 'X', repositoryPath: 'C:/x', cancelledAt: null }, 'cancelledAt', 'cancelledAt is set by POST /projects/:id/cancel'],
     [[], 'body', 'body must be a JSON object'],
+    [{ name: 'a\u0000b', repositoryPath: 'C:/x' }, 'name', 'name must not contain a NUL character'],
+    [{ name: 'n'.repeat(201), repositoryPath: 'C:/x' }, 'name', 'name must be at most 200 characters'],
+    [{ name: 'X', repositoryPath: 'C:/x', constructor: 1 }, 'constructor', 'constructor is not a known field'],
   ])('answers 400 naming the field for %j', async (body, field, message) => {
     const response = await api.request('POST', '/projects', body);
     expect(response.status).toBe(400);
