@@ -41,6 +41,12 @@ export const startBrowserApi = async (port, fixtureDirectory) => {
     } }, { logLevel: 'silent' });
     return {
       repository,
+      /** Runs one statement in the test database, for state the HTTP API does not set (imported task files). */
+      async query(text, values = []) {
+        const client = new Client({ ...testDatabase, connectionTimeoutMillis: 2000, query_timeout: 2000 });
+        try { await client.connect(); return (await client.query(text, values)).rows; }
+        finally { await client.end(); }
+      },
       async close() {
         await app.close();
         await statement(`DROP DATABASE "${name}" WITH (FORCE)`);

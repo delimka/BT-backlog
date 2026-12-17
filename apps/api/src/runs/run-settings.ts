@@ -46,7 +46,7 @@ export function validateRunSettings(body: unknown): Partial<RunSettings> {
       }
     }
   }
-  return fields as Partial<RunSettings>;
+  return fields;
 }
 
 export async function getRunSettings(db: Kysely<Database>): Promise<RunSettings> {

@@ -16,7 +16,8 @@ class Source {
   emit(type: string, data: unknown) { this.listeners.get(type)?.(new MessageEvent(type, { data: JSON.stringify(data) })); }
 }
 const RUN: Run = {
-  id: '7', taskId: '4', startProvider: 'claude', provider: 'claude', status: 'running',
+  id: '7', taskId: '4', projectId: '2', origin: 'app', externalRunId: null, providerOrder: ['claude', 'codex'],
+  permissionProfile: 'runtime default', permissions: null, lastEventAt: null, startProvider: 'claude', provider: 'claude', status: 'running',
   startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [],
 };
 function event(sequence: number, type: string, payload: Record<string, unknown>): RunEvent {
@@ -102,4 +103,27 @@ it('retries a closed HTTP stream from its latest sequence and cancels that retry
   act(() => { Source.instances[1]!.readyState = Source.CLOSED; Source.instances[1]!.onerror?.(); });
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('states that an external run was started outside the app, with its folder, last event and permissions', () => {
+  vi.stubGlobal('EventSource', Source);
+  render(<RunView initialRun={{ ...RUN, origin: 'external', externalRunId: '011-external-runs-2', taskId: null, status: 'failed',
+    finishedAt: '2026-12-15T10:05:00Z', lastEventAt: '2026-12-15T10:01:00Z', providerOrder: ['codex', 'claude'], permissionProfile: 'backlog-developer',
+    permissions: { network: 'closed', writeDirs: ['C:/repo'] },
+    failureReason: 'The external run ended without a final event. The last event time is shown above.' }} initialEvents={[]} />);
+  expect(screen.getByText(/Started outside the app/)).toBeDefined();
+  expect(screen.getByText('011-external-runs-2')).toBeDefined();
+  expect(screen.getByText(/not linked to a task/)).toBeDefined();
+  expect(screen.getByText('Last event')).toBeDefined();
+  expect(screen.getByText('Codex, Claude')).toBeDefined();
+  expect(screen.getByText('backlog-developer')).toBeDefined();
+  expect(screen.getByText('C:/repo')).toBeDefined();
+  expect(screen.getByText(/ended without a final event/)).toBeDefined();
+});
+
+it('does not show the external notice or last event for a run the app started', () => {
+  vi.stubGlobal('EventSource', Source);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', lastEventAt: '2026-12-15T10:00:10Z' }} initialEvents={[]} />);
+  expect(screen.queryByText(/Started outside the app/)).toBeNull();
+  expect(screen.queryByText('Last event')).toBeNull();
 });

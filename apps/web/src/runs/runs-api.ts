@@ -3,6 +3,7 @@ import type { Provider, Run, RunEvent } from './run-types';
 
 const pathId = (id: string) => encodeURIComponent(id);
 export const getRun = (id: string) => callApi<Run>('GET', `/runs/${pathId(id)}`);
+export const listProjectRuns = (projectId: string) => callApi<Run[]>('GET', `/projects/${pathId(projectId)}/runs`);
 export const listRuns = (taskId: string) => callApi<Run[]>('GET', `/tasks/${pathId(taskId)}/runs`);
 export const startRun = (taskId: string, provider: Provider) => callApi<{ run: Run }>('POST', `/tasks/${pathId(taskId)}/runs`, { provider });
 

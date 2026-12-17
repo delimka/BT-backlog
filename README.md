@@ -66,8 +66,9 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `POST /tasks/:id/cancel` | set the status to `cancelled` |
 | `POST /tasks/:id/move` | move a task to `position` (0-based) within its project; returns the project's tasks in order |
 | `GET /tasks/:id/handoff` | the task's current handoff, or `{"handoff": null}` |
-| `POST /tasks/:id/runs` | `{"provider": "claude"}` starts the task through the agent runtime (see "Agent runs") |
+| `POST /tasks/:id/runs` | `{"provider": "claude"}` starts the task through the agent runtime (see "Agent runs"); 409 while the task has a running run, including one started outside the app |
 | `GET /tasks/:id/runs` | the task's runs, newest first |
+| `GET /projects/:id/runs` | the project's runs, newest first, including runs started outside the app and runs not linked to a task |
 | `GET /runs/:id` | one run: status, current provider, final message, commits, failure reason |
 | `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, up to 500 |
 | `POST /tasks/:id/approvals` | request an approval: `request`, optional `evidence`, `statusOnApprove` (default `todo`); sets the task to `waiting_for_approval`; 409 while one is pending |
@@ -93,6 +94,38 @@ setup once (`node <runtime>/src/run-task.ts --init` in it), which ignores `docs/
 
 The runtime runs hidden and detached, so it keeps going when the API stops; on its next start the API continues
 reading the run's events from where it stopped.
+
+### Runs started outside the app
+
+Runs started from the command line (`start-task.ps1` or the runtime directly) appear in the app too. The API
+reads each project's `docs/.agent-runs/` at start and then every few seconds, a bounded number of folders per
+pass, and registers each folder whose first event is `run.started`. The run is linked to the imported task whose
+file `run.started.task` names, within a project whose repository path is `run.started.workspace` (case and slash
+direction do not matter); without a match it is listed under the project only. Its run page streams like an app
+run and says it was started outside the app. Such a run counts as running while the workspace's `runner.lock`
+names a live process taken no later than the run started, or while new events arrive; otherwise it is shown as
+ended without a final event, with the time of its last event. The API only reads these folders: it never writes
+to them and never stops or signals the process. A folder without a valid `run.started` is skipped with one
+warning in the API log.
+
+### Run settings
+
+Defaults live in `apps/api/src/runs/run-settings.ts`; a row in the `run_settings` table overrides them and takes
+effect at the next worker pass. The settings page is task 012.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `pollIntervalMs` | 500 | how often running runs' event files are read |
+| `scanIntervalMs` | 5000 | how often run folders are scanned for runs started outside the app |
+| `scanBatchSize` | 20 | folders read per runs folder per scan |
+| `eventChunksPerPoll` | 4 | event-file chunks read per run per poll |
+| `externalIdleMs` | 15000 | how long an external run without a live runner lock counts as running after its last write |
+| `launchGraceMs` | 60000 | how long an app run may stay without a process id before it counts as abandoned |
+| `maxReadBytes` | 1048576 | largest event-file chunk read at once |
+| `logReadBytes`, `logLineLimit` | 65536, 500 | how much of the runtime log is read for a failure reason, and its length |
+| `runsFolder`, `eventsFile`, `lockFile` | `docs/.agent-runs`, `events.jsonl`, `runner.lock` | the runtime's file layout |
+| `handoffFile`, `backlogFolder`, `taskFile`, `logFile` | `docs/HANDOFF.md`, `backlog`, `task.md`, `runtime.log` | where app runs keep their files |
+| `defaultProfileName` | `runtime default` | profile name recorded when no profile is given |
 
 ## Import the studio's task files
 

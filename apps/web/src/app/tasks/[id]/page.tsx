@@ -11,7 +11,7 @@ import { ApprovalRequestForm } from '../../../forms/ApprovalForms';
 import { TaskForm } from '../../../forms/TaskForm';
 import { RunForm } from '../../../forms/RunForm';
 import { listRuns } from '../../../runs/runs-api';
-import { providerName, RUN_STATUS } from '../../../runs/run-display';
+import { RunList } from '../../../runs/RunList';
 import { requestApprovalAction, startRunAction, updateTaskAction } from '../../actions';
 
 export const dynamic = 'force-dynamic';
@@ -114,9 +114,7 @@ export default async function TaskPage({ params }: TaskPageProps) {
         <h2 id="runs-heading">Runs</h2>
         {!runs.ok ? <LoadError what="the runs" message={runs.message} /> : (
           <>
-            {runs.data.length === 0 ? <p>No runs yet.</p> : <ul>{runs.data.map((run) => (
-              <li key={run.id}><Link href={`/runs/${run.id}`}>Run {run.id}</Link> — {RUN_STATUS[run.status]}, {providerName(run.provider)} · <time dateTime={run.startedAt}>{formatTime(run.startedAt)}</time></li>
-            ))}</ul>}
+            {runs.data.length === 0 ? <p>No runs yet.</p> : <RunList runs={runs.data} />}
             {runs.data.some((run) => run.status === 'running') ? <p>Open the running run to watch its progress.</p> : (
               ['todo', 'in_progress', 'waiting_for_quota'].includes(data.status) ? <RunForm action={startRunAction.bind(null, id)} /> : <p>A run can start when this task is To do, In progress or Waiting for quota.</p>
             )}

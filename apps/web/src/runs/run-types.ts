@@ -2,7 +2,18 @@ export type Provider = 'claude' | 'codex';
 
 export interface Run {
   id: string;
-  taskId: string;
+  /** Null for a run started outside the app whose task file is not imported. */
+  taskId: string | null;
+  projectId: string | null;
+  /** `external`: started outside the app (command line); the app only reads its run folder. */
+  origin: 'app' | 'external';
+  /** The run folder's name, for runs started outside the app. */
+  externalRunId: string | null;
+  /** Providers in the order the runtime tries them; empty for runs recorded before task 011. */
+  providerOrder: string[];
+  permissionProfile: string;
+  permissions: Record<string, unknown> | null;
+  lastEventAt: string | null;
   startProvider: Provider;
   provider: Provider;
   status: 'running' | 'succeeded' | 'failed';

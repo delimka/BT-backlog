@@ -18,7 +18,11 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const events = await storedEvents(id);
   return (
     <>
-      <p className="breadcrumb"><Link href={`/tasks/${run.data.taskId}`}>Back to task</Link></p>
+      <p className="breadcrumb">
+        {run.data.taskId !== null ? <Link href={`/tasks/${run.data.taskId}`}>Back to task</Link>
+          : run.data.projectId !== null ? <Link href={`/projects/${run.data.projectId}`}>Back to project</Link>
+          : <Link href="/">Projects</Link>}
+      </p>
       <h1>Run {run.data.id}</h1>
       {events.ok ? <RunView key={`${run.data.id}:${run.data.status}:${events.data.at(-1)?.sequence ?? 0}`} initialRun={run.data} initialEvents={events.data} /> : <LoadError what="the run events" message={events.message} />}
     </>

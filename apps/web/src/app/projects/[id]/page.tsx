@@ -8,6 +8,8 @@ import { LoadError } from '../../../backlog/LoadError';
 import { TaskList } from '../../../backlog/TaskList';
 import { formatTime } from '../../../backlog/time';
 import { ProjectForm } from '../../../forms/ProjectForm';
+import { RunList } from '../../../runs/RunList';
+import { listProjectRuns } from '../../../runs/runs-api';
 import { cancelProjectAction, moveTaskAction, updateProjectAction } from '../../actions';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +45,7 @@ export default async function ProjectPage({ params, searchParams }: ProjectPageP
       </>
     );
   }
-  const tasks = await api.listTasks({ projectId: id, status, role });
+  const [tasks, runs] = await Promise.all([api.listTasks({ projectId: id, status, role }), listProjectRuns(id)]);
   const filtered = status !== undefined || role !== undefined;
 
   return (
@@ -114,6 +116,13 @@ export default async function ProjectPage({ params, searchParams }: ProjectPageP
             <TaskList tasks={tasks.data} moveTask={moveTaskAction} />
           </>
         )}
+      </section>
+
+      <section aria-labelledby="project-runs-heading">
+        <h2 id="project-runs-heading">Runs</h2>
+        {!runs.ok ? <LoadError what="the runs" message={runs.message} />
+          : runs.data.length === 0 ? <p className="empty">No runs in this project yet. Runs started here or from the command line in its repository appear here.</p>
+          : <RunList runs={runs.data} showTask />}
       </section>
 
       <section aria-labelledby="project-settings-heading">

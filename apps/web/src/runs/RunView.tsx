@@ -2,9 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { formatTime } from '../backlog/time';
-import { elapsedTime, eventDescription, RUN_STATUS, runProgress } from './run-display';
+import { elapsedTime, eventDescription, providerName, RUN_STATUS, runProgress } from './run-display';
 import type { Run, RunEvent } from './run-types';
 import { subscribeToRun } from './run-subscription';
+
+/** A permission value from the runtime's `run.started`: lists joined, objects as JSON. */
+function permissionText(value: unknown): string {
+  if (value === null || value === undefined) return 'not set';
+  if (Array.isArray(value)) return value.length === 0 ? 'none' : value.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join(', ');
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
 
 export function RunView({ initialRun, initialEvents }: { initialRun: Run; initialEvents: RunEvent[] }) {
   const [run, setRun] = useState(initialRun);
@@ -33,14 +40,32 @@ export function RunView({ initialRun, initialEvents }: { initialRun: Run; initia
   }, [initialRun.id, initialRun.status, initialCursor]);
 
   const progress = runProgress(run, events);
+  const external = run.origin === 'external';
   return (
     <>
+      {external ? (
+        <p className="notice">
+          Started outside the app, from run folder <code>{run.externalRunId}</code>. The app follows its events; stop or
+          change it where it was started.{run.taskId === null ? ' Its task file is not imported, so it is not linked to a task.' : ''}
+        </p>
+      ) : null}
       <dl className="run-summary">
         <div><dt>Status</dt><dd>{RUN_STATUS[run.status]}</dd></div>
         <div><dt>Current provider</dt><dd>{progress.provider}</dd></div>
         <div><dt>Elapsed time</dt><dd suppressHydrationWarning>{elapsedTime(run, now)}</dd></div>
         <div><dt>Started</dt><dd><time dateTime={run.startedAt}>{formatTime(run.startedAt)}</time></dd></div>
+        {external && run.lastEventAt !== null ? <div><dt>Last event</dt><dd><time dateTime={run.lastEventAt}>{formatTime(run.lastEventAt)}</time></dd></div> : null}
+        {run.providerOrder.length === 0 ? null : <div><dt>Provider order</dt><dd>{run.providerOrder.map(providerName).join(', ')}</dd></div>}
+        <div><dt>Profile</dt><dd>{run.permissionProfile}</dd></div>
       </dl>
+      {run.permissions === null ? null : (
+        <details className="run-permissions">
+          <summary>Permissions the run was started with</summary>
+          <dl>{Object.entries(run.permissions).map(([name, value]) => (
+            <div key={name}><dt>{name}</dt><dd>{permissionText(value)}</dd></div>
+          ))}</dl>
+        </details>
+      )}
       <p role="status" className="run-step">
         {run.status === 'running' ? `${connection}. ${progress.provider}: ${progress.step}` : `Run ${RUN_STATUS[run.status].toLowerCase()}.`}
       </p>
