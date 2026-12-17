@@ -12,6 +12,7 @@ const fixtures = dirname(requireApi.resolve('../../../api/test/fixtures/browser-
 const { startBrowserApi } = requireApi('../../../api/test/fixtures/browser-api.mjs') as {
   startBrowserApi: (port: number, fixtureDirectory: string) => Promise<{
     repository: string;
+    configFile: string;
     query(text: string, values?: unknown[]): Promise<unknown[]>;
     close(): Promise<void>;
   }>;
@@ -36,7 +37,7 @@ test.beforeAll(async ({ request }) => {
   mkdirSync(join(server.repository, 'docs', '.agent-runs'), { recursive: true });
   mkdirSync(join(server.repository, 'products', 'alpha', 'tasks'), { recursive: true });
   writeFileSync(join(server.repository, TASK_FILE), '---\nid: 011\nstatus: todo\n---\n\n# Example\n');
-  await server.query(`INSERT INTO settings (key, value, changed_by) VALUES ('scanIntervalMs', '300', 'test')`);
+  writeFileSync(server.configFile, JSON.stringify({ api: { runTimeoutSeconds: 60, scanIntervalMs: 300 } }));
   const project = await request.post(`${API}/projects`, { data: { name: 'Outside runs', repositoryPath: server.repository }, timeout: 5000 });
   projectId = ((await project.json()) as { id: string }).id;
   const task = await request.post(`${API}/tasks`, { data: { projectId, title: 'Started from the command line', role: 'developer' }, timeout: 5000 });

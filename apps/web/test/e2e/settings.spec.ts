@@ -95,8 +95,8 @@ test('lists every setting, saves a run-time value into the file with who and whe
   await expect(page.locator('form', { has: page.getByLabel('Run events polling interval (ms)') })).toContainText('Now: 750 ms, set in the file.');
   writeFileSync(server.configFile, '{ "api": { "pollIntervalMs": 5 } }');
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('The configuration file is invalid.');
-  await expect(page.getByRole('alert')).toContainText('api.pollIntervalMs');
+  const problem = page.getByRole('alert').filter({ hasText: 'The configuration file is invalid.' });
+  await expect(problem).toContainText('api.pollIntervalMs');
   await expect(page.locator('form', { has: page.getByLabel('Run events polling interval (ms)') })).toContainText('Now: 750 ms');
   await checkAxe(page);
   writeFileSync(server.configFile, JSON.stringify({ api: { runTimeoutSeconds: 60 } }));
