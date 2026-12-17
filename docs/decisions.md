@@ -109,6 +109,16 @@ not before.
   because the API has no authentication. `test/server.test.ts` checks the bound address.
 - Configuration comes from the root `.env` through `process.loadEnvFile`; variables already set in the
   environment win. `@nestjs/config` is not used: three variables do not need it.
+- **Settings (task 012).** One catalogue per part of the app (`apps/api/src/config.ts`, `apps/web/src/config.ts`,
+  `scripts/lib/config.ts`) holds each setting's variable, default, unit and bounds, and checks every value at
+  start. No configuration library: a typed object and one check function cover integers in a range, choices and
+  paths, which is all the settings need, and the catalogue is also what the settings page and `docs/settings.md`
+  are built from. Run-time settings are one `settings` row each (JSON value) with every change in
+  `setting_changes`; the worker, the live view and the run start read them on every use (one indexed query per
+  poll), so a change needs no notification or restart. Values from `.env` are start values; a saved value wins
+  until it is reset. `scripts/test/settings-literals.test.ts` keeps the values out of other modules.
+- **Run workspace (task 012).** A project's runs run in `workspacePath` (else `repositoryPath`). Studio products
+  keep task files in `products/<app>/tasks/` while the runtime runs in the studio root; the import sets the root.
 - The `X-Powered-By` header is turned off.
 - Dev dependencies: `@types/express` 5.0.6 and `@types/pg` 8.23.1 (types only).
 - **Backlog endpoints (task 003).** Controllers call the repository functions through a `KYSELY` provider that
@@ -152,7 +162,9 @@ not before.
 
 - **The runtime is a separate process, started per run.** The API runs `node <runtime>/src/run-task.ts` with
   `--run-id`, so it knows the run folder before the runtime creates it, and reads `events.jsonl` there every
-  500 ms. No IPC and no shared library: the JSONL file is the contract (`bt-run-events/1`).
+  poll interval (`BT_RUN_POLL_INTERVAL_MS`). Each run gets the app's usage threshold: `--quota-threshold`, or a
+  copy of the agent profile with `quota_threshold` set, because the runtime refuses the flag next to a profile
+  that sets one. No IPC and no shared library: the JSONL file is the contract (`bt-run-events/1`).
 - **Detached and hidden.** An API restart does not stop agents. The read position (bytes and lines) is stored
   with the events in one transaction, so a restart neither skips nor repeats lines. A run whose process is gone
   without a finish event is failed with the exit code (when this API started it) and the runtime's last log line.
@@ -161,7 +173,7 @@ not before.
 - **Task status after a run** comes from the runtime's `run.finished` status, else from the task file's front
   matter; each is used only when it is one of the app's statuses (task 008). An invalid one is ignored with a run
   warning; with no valid status the task goes back to `todo`.
-- **The agent's environment** gets the API's environment without `POSTGRES_*`, `BT_*` and `API_PORT`.
+- **The agent's environment** gets the API's environment without `POSTGRES_*`, `BT_*` and every setting's variable.
 
 ### Handoff round trip (task 008)
 
