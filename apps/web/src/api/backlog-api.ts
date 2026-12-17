@@ -98,7 +98,7 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export async function callApi<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   path: string,
   body?: unknown,
   fetchImpl: typeof fetch = fetch,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { formatTime } from '../backlog/time';
 import { elapsedTime, eventDescription, providerName, RUN_STATUS, runProgress } from './run-display';
 import type { Run, RunEvent } from './run-types';
@@ -22,7 +22,8 @@ function thresholdText(run: Pick<Run, 'quotaThreshold' | 'quotaThresholdSource'>
   return run.quotaThresholdSource === null ? `${run.quotaThreshold}%` : `${run.quotaThreshold}% (${THRESHOLD_SOURCE[run.quotaThresholdSource]})`;
 }
 
-export function RunView({ initialRun, initialEvents, retryMs }: { initialRun: Run; initialEvents: RunEvent[]; retryMs: number }) {
+/** `children` is shown after the result of a finished run (the local model's summary). */
+export function RunView({ initialRun, initialEvents, retryMs, children }: { initialRun: Run; initialEvents: RunEvent[]; retryMs: number; children?: ReactNode }) {
   const [run, setRun] = useState(initialRun);
   const [events, setEvents] = useState(initialEvents);
   // Match server markup on hydration, then tick from the browser clock.
@@ -95,6 +96,7 @@ export function RunView({ initialRun, initialEvents, retryMs }: { initialRun: Ru
           {run.commits.length === 0 ? <p>No commits recorded.</p> : <ul>{run.commits.map((commit, index) => <li key={`${index}:${commit}`}><code>{commit}</code></li>)}</ul>}
         </section>
       )}
+      {run.status === 'running' ? null : children}
       <section aria-labelledby="events-heading">
         <h2 id="events-heading">Events</h2>
         {events.length === 0 ? <p>No events recorded yet.</p> : (

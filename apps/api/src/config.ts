@@ -100,7 +100,7 @@ const KIB = 1024;
 const MIB = 1024 * KIB;
 
 export const SETTINGS = {
-  apiPort: { kind: 'integer', label: 'API port', unit: 'port', scope: 'restart', group: 'server', default: 3001, min: 0, max: 65535 },
+  apiPort: { kind: 'integer', label: 'API port', unit: 'port', scope: 'restart', group: 'server', default: 3001, min: 1, max: 65535 },
   logLevel: {
     kind: 'choice', label: 'API log level', unit: '', scope: 'restart', group: 'server', default: 'info',
     choices: ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'],

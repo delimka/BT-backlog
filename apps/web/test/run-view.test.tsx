@@ -19,6 +19,7 @@ const RUN: Run = {
   id: '7', taskId: '4', projectId: '2', origin: 'app', externalRunId: null, providerOrder: ['claude', 'codex'],
   permissionProfile: 'runtime default', permissions: null, lastEventAt: null, startProvider: 'claude', provider: 'claude', status: 'running',
   startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [], quotaThreshold: 85, quotaThresholdSource: 'app',
+  summary: null, summaryModel: null, summaryAt: null,
 };
 function event(sequence: number, type: string, payload: Record<string, unknown>): RunEvent {
   return { runId: '7', sequence, schemaVersion: 'bt-run-events/1', readable: true, type, payload, eventTime: RUN.startedAt };

@@ -77,7 +77,7 @@ describe('readApiConfig', () => {
   });
 
   it.each([
-    ['apiPort', 'abc'], ['apiPort', 70000], ['apiPort', -1], ['apiPort', 3.5], ['apiPort', '3001'],
+    ['apiPort', 'abc'], ['apiPort', 70000], ['apiPort', -1], ['apiPort', 0], ['apiPort', 3.5], ['apiPort', '3001'],
     ['runTimeoutSeconds', 0], ['quotaThresholdPercent', 101], ['quotaThresholdPercent', 0], ['pollIntervalMs', 10],
     ['logLevel', 'loud'], ['agentProfile', 'relative/profile.json'], ['runsFolder', '../outside'],
     ['eventsFile', 'a/b.jsonl'], ['handoffFile', 'C:/x.md'],

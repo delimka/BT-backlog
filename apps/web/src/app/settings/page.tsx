@@ -14,6 +14,7 @@ const GROUPS: Record<string, string> = {
   discovery: 'Runs started outside the app',
   live: 'Live view',
   files: 'Run files',
+  helper: 'Local model helper',
   server: 'API server',
   database: 'Database',
 };
@@ -98,7 +99,7 @@ export default async function SettingsPage() {
       )}
       <section aria-labelledby="runtime-heading">
         <h2 id="runtime-heading">Change while the app runs</h2>
-        <p>A saved value applies from its next use: the next poll, scan, run start or live view connection.</p>
+        <p>A saved value applies from its next use: the next poll, scan, run start, live view connection or local model request.</p>
         {grouped(settings.filter((setting) => setting.scope === 'runtime')).map(([group, items]) => (
           <section key={group} aria-labelledby={headingId('runtime', group)}>
             <h3 id={headingId('runtime', group)}>{GROUPS[group] ?? group}</h3>

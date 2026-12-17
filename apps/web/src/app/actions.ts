@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, type ApiResult, type Task } from '../api/backlog-api';
 import type { FormState } from '../forms/form-state';
+import { cancelHelper, saveHandoff, startHandoffDraft, startRunSummary, type HelperJob, type HelperStatus } from '../helper/helper-api';
 import { startRun } from '../runs/runs-api';
 import { saveSetting } from '../settings/settings-api';
 
@@ -137,4 +138,33 @@ export async function decideApprovalAction(approvalId: string, _previous: FormSt
   if (!result.ok) return failure(result, submitted);
   refreshPages();
   return { status: 'saved', errors: {}, message: `Decision recorded: ${body.decision}.`, values: {} };
+}
+
+export type HelperStartResult = { ok: true; job: HelperJob } | { ok: false; message: string };
+
+/** Asks the local model for a run summary or a handoff draft; the page then follows the request. */
+export async function startHelperAction(kind: HelperJob['kind'], targetId: string): Promise<HelperStartResult> {
+  const result = kind === 'summary' ? await startRunSummary(targetId) : await startHandoffDraft(targetId);
+  return result.ok ? { ok: true, job: result.data } : { ok: false, message: result.message };
+}
+
+export type HelperCancelResult = { ok: true; status: HelperStatus } | { ok: false; message: string };
+
+export async function cancelHelperAction(jobId: number): Promise<HelperCancelResult> {
+  const result = await cancelHelper(jobId);
+  return result.ok ? { ok: true, status: result.data } : { ok: false, message: result.message };
+}
+
+const HANDOFF_FIELDS = ['done', 'inProgress', 'nextSteps', 'howToVerify', 'openQuestions'] as const;
+
+/** Saves the handoff form, which a local model's draft fills in; nothing is saved without it. */
+export async function saveHandoffAction(taskId: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const submitted = values(formData, HANDOFF_FIELDS);
+  const result = await saveHandoff(taskId, {
+    done: submitted.done ?? '', inProgress: submitted.inProgress ?? '', nextSteps: submitted.nextSteps ?? '',
+    howToVerify: submitted.howToVerify ?? '', openQuestions: submitted.openQuestions ?? '',
+  });
+  if (!result.ok) return failure(result, submitted);
+  refreshPages();
+  return { status: 'saved', errors: {}, message: 'Handoff saved. The previous version is kept below it.', values: submitted };
 }

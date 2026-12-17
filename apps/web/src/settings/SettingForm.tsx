@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react';
 import { formatTime } from '../backlog/time';
-import { FormMessages, SubmitButton, TextField } from '../forms/fields';
+import { FormMessages, SelectField, SubmitButton, TextField } from '../forms/fields';
 import { INITIAL_FORM_STATE, type FormAction } from '../forms/form-state';
 import type { ApiSetting } from './settings-api';
 import { fallbackText, shownValue, sourceText } from './setting-text';
@@ -14,6 +14,9 @@ function hint(setting: ApiSetting): string {
   return `Default: ${shownDefault}.${range}${empty} In the file: ${setting.place}.`;
 }
 
+/** A switch is chosen from On and Off; the API reads the text "true" or "false". */
+const ON_OFF = [{ value: 'true', label: 'On' }, { value: 'false', label: 'Off' }] as const;
+
 /** One run-time setting: its value, where it comes from, the last change, and save or reset. */
 export function SettingForm({ setting, action }: { setting: ApiSetting; action: FormAction }) {
   const [state, formAction] = useActionState(action, INITIAL_FORM_STATE);
@@ -22,8 +25,13 @@ export function SettingForm({ setting, action }: { setting: ApiSetting; action: 
   return (
     <form action={formAction} noValidate className="form setting">
       <FormMessages state={state} formId={formId} labels={{ value: setting.label }} />
-      <TextField key={String(setting.value)} formId={formId} name="value" label={setting.unit === '' ? setting.label : `${setting.label} (${setting.unit})`}
-        hint={hint(setting)} defaultValue={value} error={state.errors.value} />
+      {setting.kind === 'boolean' ? (
+        <SelectField key={String(setting.value)} formId={formId} name="value" label={setting.label} hint={hint(setting)} defaultValue={value}
+          options={ON_OFF} error={state.errors.value} />
+      ) : (
+        <TextField key={String(setting.value)} formId={formId} name="value" label={setting.unit === '' ? setting.label : `${setting.label} (${setting.unit})`}
+          hint={hint(setting)} defaultValue={value} error={state.errors.value} />
+      )}
       <p className="setting-meta">
         Now: {shownValue(setting)}, {sourceText(setting)}.{' '}
         {setting.fallback !== null && setting.value === null ? <>{fallbackText(setting.fallback)}{' '}</> : null}

@@ -7,7 +7,7 @@ export interface ApiSetting {
   unit: string;
   group: string;
   scope: 'restart' | 'runtime';
-  kind: 'integer' | 'optionalInteger' | 'text' | 'choice' | 'absolutePath' | 'relativePath' | 'fileName';
+  kind: 'integer' | 'optionalInteger' | 'text' | 'choice' | 'absolutePath' | 'relativePath' | 'fileName' | 'boolean' | 'url';
   /** The environment variable, for the database values that stay in `.env`; null for the file's settings. */
   env: string | null;
   /** Where to change it: `api.pollIntervalMs` in the configuration file, or the variable. */
@@ -17,11 +17,11 @@ export interface ApiSetting {
   choices: string[] | null;
   secret: boolean;
   isSet: boolean;
-  value: string | number | null;
-  default: string | number | null;
+  value: string | number | boolean | null;
+  default: string | number | boolean | null;
   source: 'default' | 'file' | 'environment';
   /** A restart setting whose value in the file applies after a restart. */
-  pending: { value: string | number | null } | null;
+  pending: { value: string | number | boolean | null } | null;
   /** The last change made on the settings page, while the file still holds that value. */
   changedAt: string | null;
   changedBy: string | null;

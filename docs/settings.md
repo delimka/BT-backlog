@@ -48,7 +48,7 @@ start and names the setting (`api.pollIntervalMs`) or the variable; values are n
 
 | Where to set it | Setting | Unit and range | Used by | Applies | Default |
 |---|---|---|---|---|---|
-| `api.apiPort` | API port | port, 0-65535 | API listen port; web app (API address) | restart | `3001` |
+| `api.apiPort` | API port | port, 1-65535 | API listen port; web app (API address) | restart | `3001` |
 | `api.logLevel` | API log level | fatal, error, warn, info, debug, trace, silent | API request and error log | restart | `info` |
 | `api.runtimeEntry` | Agent runtime entry point (src/run-task.ts) | absolute path | run start (`runs.worker.ts`) | restart | not set |
 | `POSTGRES_PORT` | Database port | port, 1-65535 | API, import and migrate commands | restart | `5433` |

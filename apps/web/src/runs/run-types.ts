@@ -28,6 +28,10 @@ export interface Run {
   failureReason: string | null;
   /** Problems with the task file the agent wrote: a handoff not stored, a status ignored. */
   warnings: string[];
+  /** The local model's summary of the run, the model that wrote it and when; null before one is asked for. */
+  summary: string | null;
+  summaryModel: string | null;
+  summaryAt: string | null;
 }
 
 export interface RunEvent {

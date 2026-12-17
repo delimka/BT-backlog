@@ -3,6 +3,7 @@ import type { ApiSetting } from './settings-api';
 /** Settings as text, for the server-rendered tables and the client-side forms alike. */
 export function shownValue(setting: Pick<ApiSetting, 'value' | 'unit'>): string {
   if (setting.value === null || setting.value === '') return 'Not set';
+  if (typeof setting.value === 'boolean') return setting.value ? 'On' : 'Off';
   return setting.unit === '' ? String(setting.value) : `${String(setting.value)} ${setting.unit}`;
 }
 

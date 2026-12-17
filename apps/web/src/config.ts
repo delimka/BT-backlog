@@ -47,6 +47,7 @@ export const WEB_SETTINGS = {
   streamConnectTimeoutMs: { label: 'Time to open the live view stream', unit: 'ms', section: WEB_SECTION, default: 5 * SECOND, min: 100, max: MINUTE },
   streamLifetimeMs: { label: 'Longest live view proxy connection', unit: 'ms', section: WEB_SECTION, default: 65 * SECOND, min: SECOND, max: HOUR },
   recentDecisions: { label: 'Decided approvals shown on the approvals page', unit: 'requests', section: WEB_SECTION, default: 20, min: 1, max: 1000 },
+  helperPollMs: { label: 'How often a page asks for the local model\'s progress', unit: 'ms', section: WEB_SECTION, default: SECOND, min: 100, max: MINUTE },
 } as const satisfies Record<string, WebSettingSpec>;
 
 export type WebSettingKey = keyof typeof WEB_SETTINGS;

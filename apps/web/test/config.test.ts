@@ -10,7 +10,7 @@ const root = join(__dirname, '..', '..', '..');
 
 describe('web settings', () => {
   it('uses the defaults and names where each value came from', () => {
-    expect(webSettings({})).toEqual({ apiPort: 3001, apiTimeoutMs: 5000, healthTimeoutMs: 2000, streamConnectTimeoutMs: 5000, streamLifetimeMs: 65000, recentDecisions: 20 });
+    expect(webSettings({})).toEqual({ apiPort: 3001, apiTimeoutMs: 5000, healthTimeoutMs: 2000, streamConnectTimeoutMs: 5000, streamLifetimeMs: 65000, recentDecisions: 20, helperPollMs: 1000 });
     const views = listWebSettings({ web: { apiTimeoutMs: 8000, healthTimeoutMs: { value: null, about: 'default' } } });
     expect(views.find((view) => view.key === 'apiTimeoutMs')).toMatchObject({ value: 8000, default: 5000, source: 'file', place: 'web.apiTimeoutMs' });
     expect(views.find((view) => view.key === 'healthTimeoutMs')).toMatchObject({ value: 2000, source: 'default' });

@@ -9,6 +9,8 @@ import { StatusBadge } from '../../../backlog/StatusBadge';
 import { formatTime } from '../../../backlog/time';
 import { ApprovalRequestForm } from '../../../forms/ApprovalForms';
 import { TaskForm } from '../../../forms/TaskForm';
+import { HelperControl } from '../../../helper/HelperControl';
+import { helperControlProps } from '../../../helper/helper-page';
 import { RunForm } from '../../../forms/RunForm';
 import { listRuns } from '../../../runs/runs-api';
 import { RunList } from '../../../runs/RunList';
@@ -63,12 +65,14 @@ export default async function TaskPage({ params }: TaskPageProps) {
       </>
     );
   }
-  const [project, handoff, approvals, runs] = await Promise.all([
+  const [project, handoff, approvals, runs, helper] = await Promise.all([
     api.getProject(task.data.projectId),
     api.getHandoff(id),
     api.listApprovals({ taskId: id }),
     listRuns(id),
+    helperControlProps(),
   ]);
+  const hasFinishedRun = runs.ok && runs.data.some((run) => run.status !== 'running');
   const { data } = task;
   const pending = approvals.ok ? approvals.data.find((approval) => approval.decision === null) : undefined;
 
@@ -141,6 +145,11 @@ export default async function TaskPage({ params }: TaskPageProps) {
             )}
           </>
         )}
+        <h3>Draft with the local model</h3>
+        {!hasFinishedRun ? <p className="hint">A draft is written from the task&apos;s latest finished run; this task has none yet.</p>
+          : 'error' in helper ? <div className="load-error" role="alert"><p><strong>The web app&apos;s settings are invalid.</strong> {helper.error}</p></div>
+          : <HelperControl kind="handoff" targetId={id} initial={helper.initial} pollMs={helper.pollMs} startLabel="Draft the handoff"
+              handoffUpdatedAt={handoff.ok && handoff.data.handoff !== null ? handoff.data.handoff.updatedAt : null} />}
       </section>
 
       <section aria-labelledby="approvals-heading">
