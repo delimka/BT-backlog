@@ -13,7 +13,7 @@ beforeAll(async () => {
   mkdirSync(join(repository, 'docs'));
   writeFileSync(join(repository, 'docs/HANDOFF.md'), '# Handoff\n');
   api = await startTestApi(__dirname, {
-    runtimeEntry: join(__dirname, '../fixtures/fake-runtime.mjs'), profile: null, timeoutSeconds: 60,
+    runtimeEntry: join(__dirname, '../fixtures/fake-runtime.mjs'), env: { BT_RUN_TIMEOUT_SECONDS: '60' },
   });
   const project = await api.request('POST', '/projects', { name: 'Streams', repositoryPath: repository });
   projectId = (project.body as { id: string }).id;

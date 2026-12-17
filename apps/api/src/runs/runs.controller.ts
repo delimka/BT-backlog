@@ -5,13 +5,12 @@ import { InputError, parseId, readFields, requiredOneOf } from '../common/input'
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, RunEvent } from '../database/schema';
 import { PROVIDERS } from '../database/vocabulary';
+import { SettingsService } from '../settings/settings.service';
 import { getTask } from '../tasks/tasks.repository';
+import { workspaceOf } from './external-runs';
 import { getRun, listRunEventsAfter, listRunsForProject, listRunsForTask } from './runs.repository';
 import { RunsWorker, type StartedRun } from './runs.worker';
 import { RunsStream } from './runs.stream';
-
-/** At most this many events per request; a reader asks again with the last sequence number it has. */
-export const EVENTS_PAGE_SIZE = 500;
 
 function taskNotFound(id: string): NotFoundException {
   return new NotFoundException(`Task ${id} not found`);
@@ -34,6 +33,7 @@ export class RunsController {
     @Inject(KYSELY) private readonly db: Kysely<Database>,
     @Inject(RunsWorker) private readonly worker: RunsWorker,
     @Inject(RunsStream) private readonly streams: RunsStream,
+    @Inject(SettingsService) private readonly config: SettingsService,
   ) {}
 
   /**
@@ -50,10 +50,10 @@ export class RunsController {
     if (task === undefined) throw taskNotFound(id);
     const project = await this.db
       .selectFrom('projects')
-      .select('repositoryPath')
+      .select(['repositoryPath', 'workspacePath'])
       .where('id', '=', task.projectId)
       .executeTakeFirstOrThrow();
-    return this.worker.start(task, project.repositoryPath, provider);
+    return this.worker.start(task, workspaceOf(project), provider);
   }
 
   /** The task's runs, newest first. */
@@ -82,11 +82,14 @@ export class RunsController {
     return run;
   }
 
-  /** Stored events after `after` (default 0), oldest first, at most EVENTS_PAGE_SIZE. */
+  /**
+   * Stored events after `after` (default 0), oldest first, at most the events page size; a reader asks again with
+   * the last sequence number it has until a page comes back empty.
+   */
   @Get('runs/:id/events')
   async events(@Param('id') id: string, @Query('after') after: unknown): Promise<RunEvent[]> {
     const run = await this.get(id);
-    return listRunEventsAfter(this.db, run.id, parseAfter(after), EVENTS_PAGE_SIZE);
+    return listRunEventsAfter(this.db, run.id, parseAfter(after), (await this.config.runSettings()).eventsPageSize);
   }
 
   @Get('runs/:id/events/stream')

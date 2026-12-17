@@ -11,6 +11,7 @@ import { getRun, listRunEvents, recordTaskFile, startRun } from '../../src/runs/
 import { RunsWorker } from '../../src/runs/runs.worker';
 import { createTask, getTask } from '../../src/tasks/tasks.repository';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
+import { testSettings } from '../support/test-settings';
 
 // The worker reading an events file it did not start (as after an API restart). Needs the Docker database.
 let testDb: TestDatabase;
@@ -28,6 +29,7 @@ async function runWithFile(title: string, eventsFile: string, taskFile = join(fo
     taskId: task.id,
     startProvider: 'claude',
     permissionProfile: 'runtime default',
+    quotaThreshold: 85,
     runDirectory: folder,
     eventsFile,
     logFile: join(folder, 'missing.log'),
@@ -50,7 +52,7 @@ afterAll(async () => {
 });
 
 const worker = () =>
-  new RunsWorker(testDb.db, { runtimeEntry: null, profile: null, timeoutSeconds: 60 });
+  new RunsWorker(testDb.db, { runtimeEntry: null }, testSettings(testDb.db));
 
 describe('RunsWorker', () => {
   it('resumes from the stored position without gaps or duplicates and finishes on run.finished', async () => {

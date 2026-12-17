@@ -1,4 +1,4 @@
-import { apiBaseUrl, ApiConfigError } from '../health/api-health';
+import { apiBaseUrl, WebConfigError, webSettings } from '../config';
 import type { Role, TaskPriority, TaskStatus } from './vocabulary';
 
 /**
@@ -81,8 +81,6 @@ export type ApiResult<T> =
       field?: string;
     };
 
-export const API_TIMEOUT_MS = 5000;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -104,10 +102,12 @@ export async function callApi<T>(
   fetchImpl: typeof fetch = fetch,
 ): Promise<ApiResult<T>> {
   let baseUrl: string;
+  let timeoutMs: number;
   try {
-    baseUrl = apiBaseUrl(process.env);
+    baseUrl = apiBaseUrl();
+    timeoutMs = webSettings().apiTimeoutMs;
   } catch (error) {
-    if (error instanceof ApiConfigError) return { ok: false, status: 0, message: error.message };
+    if (error instanceof WebConfigError) return { ok: false, status: 0, message: error.message };
     throw error;
   }
 
@@ -118,7 +118,7 @@ export async function callApi<T>(
       cache: 'no-store',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     const timedOut = isRecord(error) && error.name === 'TimeoutError';

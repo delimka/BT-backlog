@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import pg from 'pg';
-import { loadRootEnv, readApiConfig } from '../../dist/config.js';
+import { loadRootEnv, readApiConfig, readStartSettings } from '../../dist/config.js';
 import { createKysely } from '../../dist/database/kysely.js';
 import { migrateToLatest } from '../../dist/database/migrator.js';
 import { startServer } from '../../dist/server.js';
@@ -12,7 +12,11 @@ import { startServer } from '../../dist/server.js';
 const { Client } = pg;
 export const startBrowserApi = async (port, fixtureDirectory) => {
   loadRootEnv(resolve(fixtureDirectory, '../../../..'));
-  const { database } = readApiConfig(process.env);
+  const config = readApiConfig(process.env);
+  const { database } = config;
+  // Only the database variables come from the developer's environment; other settings use their defaults.
+  const settings = readStartSettings({ ...Object.fromEntries(['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'POSTGRES_PORT']
+    .map((name) => [name, process.env[name]])), BT_RUN_TIMEOUT_SECONDS: '60' });
   const name = `bt_backlog_test_${randomBytes(8).toString('hex')}`;
   const statement = async (text) => {
     const client = new Client({ ...database, database: 'postgres', connectionTimeoutMillis: 2000, query_timeout: 2000 });
@@ -36,9 +40,9 @@ export const startBrowserApi = async (port, fixtureDirectory) => {
     try { await migrateToLatest(db); }
     finally { await db.destroy(); }
     process.env.FAKE_RUNTIME_SCENARIO = 'interactive';
-    app = await startServer({ port, database: testDatabase, runs: {
-      runtimeEntry: join(fixtureDirectory, 'fake-runtime.mjs'), profile: null, timeoutSeconds: 60,
-    } }, { logLevel: 'silent' });
+    app = await startServer({
+      ...config, port, database: testDatabase, runtimeEntry: join(fixtureDirectory, 'fake-runtime.mjs'), settings,
+    }, { logLevel: 'silent' });
     return {
       repository,
       /** Runs one statement in the test database, for state the HTTP API does not set (imported task files). */

@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { loadRootEnv, readApiConfig } from '../config';
+import { readRunSettings } from '../settings/settings.repository';
 import { createKysely } from '../database/kysely';
 import { USAGE, parseImportArgs, type ImportArgs } from './import-args';
 import { formatReport, importTasks } from './import-tasks';
@@ -19,7 +20,7 @@ async function main(): Promise<void> {
   const config = readApiConfig(process.env);
   const db = createKysely({ ...config.database, database: args.database ?? config.database.database });
   try {
-    const report = await importTasks(db, args.root);
+    const report = await importTasks(db, args.root, await readRunSettings(db, config.settings));
     console.log(formatReport(report));
     if (report.failed.length > 0) process.exitCode = 1;
   } finally {

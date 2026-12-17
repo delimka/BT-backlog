@@ -1,4 +1,4 @@
-import { DEFAULT_RUN_SETTINGS } from './run-settings';
+import { DEFAULT_RUN_SETTINGS } from '../config';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 
 /** The runtime's event schema this API reads (the runtime's `references/runner.md`, "Run events"). */
@@ -53,10 +53,10 @@ export interface EventsChunk {
   nextOffset: number;
 }
 
-/** At most this many bytes per read, so one large file cannot hold the worker for long. */
-export const MAX_READ_BYTES = DEFAULT_RUN_SETTINGS.maxReadBytes;
-
-/** Reads complete lines written after `offset`. A missing file reads as no lines (the runtime has not started). */
+/**
+ * Reads complete lines written after `offset`, at most `maxReadBytes` per read, so one large file cannot hold the
+ * worker for long. A missing file reads as no lines (the runtime has not started).
+ */
 export function readEventLines(path: string, offset: number, maxReadBytes = DEFAULT_RUN_SETTINGS.maxReadBytes): EventsChunk {
   let descriptor: number;
   try {

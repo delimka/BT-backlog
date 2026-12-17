@@ -40,13 +40,15 @@ it('aborts upstream on browser disconnect and preserves an HTTP failure before s
   expect(notFound.status).toBe(404);
 });
 
-it('times out a connection that never answers', async () => {
+it('times out a connection that never answers, after the configured time', async () => {
   vi.useFakeTimers();
   const fetcher = vi.fn<typeof fetch>().mockImplementation((_url, options) => new Promise((_resolve, reject) => {
     options!.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   }));
-  const pending = proxyRunStream(new Request('http://localhost/runs/7/events/stream'), '7', fetcher);
-  await vi.advanceTimersByTimeAsync(5000);
+  const pending = proxyRunStream(new Request('http://localhost/runs/7/events/stream'), '7', fetcher, { BT_WEB_STREAM_CONNECT_TIMEOUT_MS: '300' });
+  await vi.advanceTimersByTimeAsync(299);
+  expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
   expect((await pending).status).toBe(503);
   expect(vi.getTimerCount()).toBe(0);
 });

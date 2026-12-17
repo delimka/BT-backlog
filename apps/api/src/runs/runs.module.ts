@@ -1,7 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
-import type { RunsConfig } from '../config';
 import { RunsController } from './runs.controller';
-import { RUNS_CONFIG, RunsWorker } from './runs.worker';
+import { RUNS_CONFIG, RunsWorker, type RunsConfig } from './runs.worker';
 import { RunsStream } from './runs.stream';
 
 @Module({})

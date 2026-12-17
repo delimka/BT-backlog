@@ -303,7 +303,7 @@ describe('errors', () => {
   it('answers 500 without a stack trace or database details when the database fails', async () => {
     const config = await requireTestDatabase(__dirname);
     const app: INestApplication = await startServer(
-      { port: 0, database: { ...config.database, password: `${config.database.password}-wrong` } },
+      { ...config, port: 0, database: { ...config.database, password: `${config.database.password}-wrong` } },
       { logLevel: 'silent' },
     );
     try {

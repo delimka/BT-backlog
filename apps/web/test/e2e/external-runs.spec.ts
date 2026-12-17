@@ -36,7 +36,7 @@ test.beforeAll(async ({ request }) => {
   mkdirSync(join(server.repository, 'docs', '.agent-runs'), { recursive: true });
   mkdirSync(join(server.repository, 'products', 'alpha', 'tasks'), { recursive: true });
   writeFileSync(join(server.repository, TASK_FILE), '---\nid: 011\nstatus: todo\n---\n\n# Example\n');
-  await server.query(`INSERT INTO run_settings (singleton, value) VALUES (true, '{"scanIntervalMs": 300}')`);
+  await server.query(`INSERT INTO settings (key, value, changed_by) VALUES ('scanIntervalMs', '300', 'test')`);
   const project = await request.post(`${API}/projects`, { data: { name: 'Outside runs', repositoryPath: server.repository }, timeout: 5000 });
   projectId = ((await project.json()) as { id: string }).id;
   const task = await request.post(`${API}/tasks`, { data: { projectId, title: 'Started from the command line', role: 'developer' }, timeout: 5000 });

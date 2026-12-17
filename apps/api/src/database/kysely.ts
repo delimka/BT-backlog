@@ -3,7 +3,7 @@ import type { DatabaseConfig } from '../config';
 import { createPool, kyselyOverPool } from './database.module';
 import type { Database } from './schema';
 
-/** A typed query builder over its own connection pool (2 s connection and query timeouts). Call `destroy()` when done. */
+/** A typed query builder over its own connection pool (the configured size and timeouts). Call `destroy()` when done. */
 export function createKysely(config: DatabaseConfig): Kysely<Database> {
   return kyselyOverPool(createPool(config));
 }

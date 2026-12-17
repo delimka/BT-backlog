@@ -48,7 +48,7 @@ describe('readEventLines and lastLine', () => {
 });
 
 describe('runtime launch', () => {
-  const runs = { runtimeEntry: 'C:/runtime/src/run-task.ts', profile: 'C:/config/dev.json', timeoutSeconds: 900 };
+  const runs = { runtimeEntry: 'C:/runtime/src/run-task.ts', profile: 'C:/config/dev.json', timeoutSeconds: 900, quotaThresholdPercent: 90 };
 
   it('starts the runtime hidden and detached, with a timeout, the run id and the profile', () => {
     const paths = newRunPaths('C:/repo', 'backlog-0123456789abcdef');
@@ -60,7 +60,10 @@ describe('runtime launch', () => {
     ]);
     expect(launch.options).toMatchObject({ windowsHide: true, detached: true, cwd: 'C:/repo', stdio: ['ignore', 7, 7] });
     expect(launch.options.env).toEqual({ PATH: 'x' });
-    expect(runtimeLaunch({ ...runs, profile: null }, 'C:/repo', paths, 'claude', 7).args).not.toContain('--profile');
+    const withoutProfile = runtimeLaunch({ ...runs, profile: null }, 'C:/repo', paths, 'claude', 7).args;
+    expect(withoutProfile).not.toContain('--profile');
+    expect(withoutProfile.slice(-2)).toEqual(['--quota-threshold', '0.9']);
+    expect(launch.args).not.toContain('--quota-threshold');
   });
 
   it('keeps the API\'s own variables out of the agent environment', () => {

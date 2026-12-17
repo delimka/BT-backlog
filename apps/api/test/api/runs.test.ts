@@ -73,7 +73,7 @@ beforeAll(async () => {
   repository = mkdtempSync(join(tmpdir(), 'backlog runs '));
   mkdirSync(join(repository, 'docs'));
   writeFileSync(join(repository, 'docs', 'HANDOFF.md'), '# Handoff\n');
-  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, profile: null, timeoutSeconds: 60 });
+  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, env: { BT_RUN_TIMEOUT_SECONDS: '60' } });
   const response = await api.request('POST', '/projects', { name: 'Runs', repositoryPath: repository });
   projectId = (response.body as { id: string }).id;
 }, 30_000);
@@ -240,7 +240,7 @@ describe('handoff round trip through a run (task 008)', () => {
   });
 
   it('leaves a complete task file that either provider can continue from when the API stops during a run', async () => {
-    const stopped = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, profile: null, timeoutSeconds: 60 });
+    const stopped = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, env: { BT_RUN_TIMEOUT_SECONDS: '60' } });
     let runDirectory: string | undefined;
     try {
       const project = await stopped.request('POST', '/projects', { name: 'Stopped', repositoryPath: repository });

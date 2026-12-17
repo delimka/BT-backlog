@@ -4,6 +4,8 @@ import type { Database, Project } from '../database/schema';
 export interface NewProject {
   name: string;
   repositoryPath: string;
+  /** The folder the agent runtime runs in; null or absent uses the repository path. */
+  workspacePath?: string | null;
 }
 
 export type ProjectChanges = Partial<NewProject>;

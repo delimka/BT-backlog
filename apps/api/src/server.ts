@@ -6,7 +6,7 @@ import { Logger } from 'nestjs-pino';
 import { AppModule, type AppOptions } from './app.module';
 import { LISTEN_HOST, type ApiConfig } from './config';
 
-const DEFAULT_OPTIONS: AppOptions = { logLevel: 'info' };
+const DEFAULT_OPTIONS: AppOptions = {};
 
 export async function createApp(config: ApiConfig, options: AppOptions = DEFAULT_OPTIONS): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config, options), { bufferLogs: true });

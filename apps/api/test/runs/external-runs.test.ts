@@ -4,18 +4,21 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { migrateToLatest } from '../../src/database/migrator';
 import { createProject } from '../../src/projects/projects.repository';
+import { DEFAULT_RUN_SETTINGS } from '../../src/config';
+import { ExternalRunsScanner } from '../../src/runs/external-runs';
 import { getRun, listRunEvents } from '../../src/runs/runs.repository';
-import { saveRunSettings } from '../../src/runs/run-settings';
+import { saveSettings } from '../../src/settings/settings.repository';
 import { RunsWorker } from '../../src/runs/runs.worker';
 import { createTask } from '../../src/tasks/tasks.repository';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
+import { testSettings } from '../support/test-settings';
 
 let db: TestDatabase;
 let workspace: string;
 let projectId: string;
 const line = (seq: number, type: string, fields: Record<string, unknown> = {}) =>
   JSON.stringify({ schema: 'bt-run-events/1', seq, type, time: '2026-12-01T10:00:00Z', ...fields }) + '\n';
-const worker = () => new RunsWorker(db.db, { runtimeEntry: null, profile: null, timeoutSeconds: 60 });
+const worker = () => new RunsWorker(db.db, { runtimeEntry: null }, testSettings(db.db));
 function folder(id: string, task = 'products/alpha/tasks/011-example.md') {
   const directory = join(workspace, 'docs/.agent-runs', id);
   mkdirSync(directory, { recursive: true });
@@ -110,7 +113,7 @@ it('warns once about an invalid folder, retries a folder without a complete line
     write('bad', line(1, 'progress', { text: 'no start' }));
     write('partial', started('x.md').slice(0, 20));
     for (let index = 0; index < 4; index += 1) write(`old-${index}`, started('products/beta/tasks/404-none.md'));
-    await saveRunSettings(db.db, { scanBatchSize: 3 });
+    await saveSettings(db.db, { values: { scanBatchSize: 3 } });
     const warnings: string[] = [];
     const following = worker();
     vi.spyOn((following as unknown as { logger: { warn(message: string): void } }).logger, 'warn').mockImplementation((message) => { warnings.push(message); });
@@ -137,7 +140,108 @@ it('warns once about an invalid folder, retries a folder without a complete line
     }
     expect((await registered()).map((row) => row.externalRunId)).toContain('partial');
   } finally {
-    await saveRunSettings(db.db, { scanBatchSize: 20 });
+    await saveSettings(db.db, { values: { scanBatchSize: 20 } });
     rmSync(shared, { recursive: true, force: true });
+  }
+});
+
+/** A workspace of its own with one project, so earlier tests' folders do not count. */
+async function separateWorkspace(name: string): Promise<{ root: string; runs: string; projectId: string }> {
+  const root = mkdtempSync(join(tmpdir(), `backlog-${name}-`));
+  const runs = join(root, 'docs/.agent-runs');
+  mkdirSync(runs, { recursive: true });
+  const id = (await createProject(db.db, { name, repositoryPath: join(root, 'products', name), workspacePath: root })).id;
+  return { root, runs, projectId: id };
+}
+const startedIn = (root: string, task = 'products/x/tasks/001-x.md') =>
+  line(1, 'run.started', { task, workspace: root, providers: ['claude'], permissions: {} });
+const writeRun = (runs: string, id: string, text: string) => {
+  mkdirSync(join(runs, id), { recursive: true });
+  writeFileSync(join(runs, id, 'events.jsonl'), text);
+};
+const externalIds = async (project: string) => (await db.db.selectFrom('runs').select('externalRunId')
+  .where('projectId', '=', project).orderBy('externalRunId').execute()).map((row) => row.externalRunId);
+
+it('counts only new folders against the batch size, so a new run is found in the next pass (QA 011, M1)', async () => {
+  const { root, runs, projectId: id } = await separateWorkspace('batch');
+  try {
+    for (let index = 0; index < 9; index += 1) writeRun(runs, `known-${index}`, startedIn(root));
+    await saveSettings(db.db, { values: { scanBatchSize: 3 } });
+    const following = worker();
+    let now = Date.now();
+    const pass = async () => {
+      now += 10_000;
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      try { await following.poll(); } finally { vi.restoreAllMocks(); }
+    };
+    for (let index = 0; index < 4; index += 1) await pass();
+    expect(await externalIds(id)).toHaveLength(9);
+    writeRun(runs, 'new-run', startedIn(root));
+    await pass();
+    expect(await externalIds(id)).toContain('new-run');
+  } finally {
+    await saveSettings(db.db, { values: { scanBatchSize: null } });
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('reads only the newest unread folders before a run start (QA 011, L1)', async () => {
+  const { root, runs, projectId: id } = await separateWorkspace('start-scan');
+  try {
+    for (let index = 0; index < 5; index += 1) {
+      writeRun(runs, `run-${index}`, startedIn(root));
+      const time = new Date(Date.UTC(2026, 11, 1 + index));
+      utimesSync(join(runs, `run-${index}`), time, time);
+    }
+    const scanner = new ExternalRunsScanner(db.db, () => undefined);
+    await scanner.scanRepository(root, { ...DEFAULT_RUN_SETTINGS, startScanLimit: 2 });
+    expect(await externalIds(id)).toEqual(['run-3', 'run-4']);
+    await scanner.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('reads a folder without an events file again after the retry time (QA 011, L2)', async () => {
+  const { root, runs, projectId: id } = await separateWorkspace('late');
+  try {
+    mkdirSync(join(runs, 'late'));
+    utimesSync(join(runs, 'late'), new Date('2026-12-01'), new Date('2026-12-01'));
+    const following = worker();
+    const warnings: string[] = [];
+    vi.spyOn((following as unknown as { logger: { warn(message: string): void } }).logger, 'warn').mockImplementation((message) => { warnings.push(message); });
+    await following.poll();
+    vi.restoreAllMocks();
+    expect(warnings.filter((warning) => warning.includes('late'))).toHaveLength(1);
+    writeRun(runs, 'late', startedIn(root));
+    await following.poll();
+    expect(await externalIds(id)).toEqual([]);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + DEFAULT_RUN_SETTINGS.folderRetryMs + DEFAULT_RUN_SETTINGS.scanIntervalMs);
+    try { await following.poll(); } finally { vi.restoreAllMocks(); }
+    expect(await externalIds(id)).toEqual(['late']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('follows an external run again when events arrive after it ended without a final event (QA 011, L3)', async () => {
+  const { root, runs, projectId: id } = await separateWorkspace('quiet');
+  try {
+    writeRun(runs, 'quiet', startedIn(root));
+    const file = join(runs, 'quiet', 'events.jsonl');
+    utimesSync(file, new Date('2026-12-01'), new Date('2026-12-01'));
+    const following = worker();
+    await following.poll();
+    const run = await db.db.selectFrom('runs').selectAll().where('projectId', '=', id).executeTakeFirstOrThrow();
+    expect(run).toMatchObject({ status: 'failed', endedWithoutFinalEvent: true });
+    appendFileSync(file, line(2, 'progress', { provider: 'claude', text: 'Back again' }));
+    await following.poll();
+    expect(await getRun(db.db, run.id)).toMatchObject({ status: 'running', finishedAt: null, failureReason: null, endedWithoutFinalEvent: false });
+    appendFileSync(file, line(3, 'run.finished', { exit_code: 0, final_message: 'Done late', commits: [] }));
+    await following.poll();
+    expect(await getRun(db.db, run.id)).toMatchObject({ status: 'succeeded', finalMessage: 'Done late' });
+    expect((await listRunEvents(db.db, run.id)).map((event) => event.sequence)).toEqual([1, 2, 3]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

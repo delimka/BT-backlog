@@ -1,9 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import type { AddressInfo } from 'node:net';
-import type { RunsConfig } from '../../src/config';
+import type { ApiConfig } from '../../src/config';
 import { migrateToLatest } from '../../src/database/migrator';
 import { startServer } from '../../src/server';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from './test-database';
+import { testStartSettings } from './test-settings';
 
 export interface ApiResponse {
   status: number;
@@ -21,17 +22,28 @@ export interface TestApi {
   close(): Promise<void>;
 }
 
+export interface TestApiOptions {
+  /** The runtime entry point; runs are not set up without one. */
+  runtimeEntry?: string;
+  /** Setting variables the API starts with (BT_RUN_TIMEOUT_SECONDS); the developer's own are not used. */
+  env?: Record<string, string>;
+}
+
 /** Starts the API on a free loopback port against a fresh, migrated test database. */
-export async function startTestApi(start: string, runs?: RunsConfig): Promise<TestApi> {
+export async function startTestApi(start: string, options: TestApiOptions = {}): Promise<TestApi> {
   const config = await requireTestDatabase(start);
   const testDb = await createTestDatabase(config);
+  const apiConfig: ApiConfig = {
+    ...config,
+    port: 0,
+    database: { ...config.database, database: testDb.name },
+    runtimeEntry: options.runtimeEntry ?? null,
+    settings: testStartSettings(options.env),
+  };
   let app: INestApplication | undefined;
   try {
     await migrateToLatest(testDb.db);
-    app = await startServer(
-      { port: 0, database: { ...config.database, database: testDb.name }, ...(runs === undefined ? {} : { runs }) },
-      { logLevel: 'silent' },
-    );
+    app = await startServer(apiConfig, { logLevel: 'silent' });
   } catch (error) {
     await testDb.drop();
     throw error;
@@ -62,10 +74,7 @@ export async function startTestApi(start: string, runs?: RunsConfig): Promise<Te
     },
     async restart() {
       await running.close();
-      running = await startServer(
-        { port: 0, database: { ...config.database, database: testDb.name }, ...(runs === undefined ? {} : { runs }) },
-        { logLevel: 'silent' },
-      );
+      running = await startServer(apiConfig, { logLevel: 'silent' });
       baseUrl = urlOf(running);
     },
     async close() {

@@ -6,7 +6,7 @@ import type { Database } from '../database/schema';
 import { PROVIDERS, type Provider } from '../database/vocabulary';
 import { sourceFileKey } from '../import/import-tasks';
 import { parseEventLine, readEventLines } from './run-events-file';
-import type { RunSettings } from './run-settings';
+import type { RunSettings } from '../config';
 
 /** Windows paths compare independently of case and slash direction, including when tests run on Linux. */
 export function pathKey(path: string): string {
@@ -41,21 +41,30 @@ export async function externalRunnerAlive(runDirectory: string, startedAt: Date,
   } catch { return false; }
 }
 
-/** A folder that will never become a valid run: skipped with one warning. */
+/** A folder that is not a valid run now: skipped with one warning and read again after `folderRetryMs`. */
 class InvalidRunFolder extends Error {}
 
-interface Project { id: string; repositoryPath: string }
+/** A project and the run workspace its runs are in (`workspacePath`, else the repository path). */
+interface Project { id: string; workspace: string }
+
+/** The folder the runtime runs a project's tasks in. */
+export function workspaceOf(project: { repositoryPath: string; workspacePath: string | null }): string {
+  return project.workspacePath ?? project.repositoryPath;
+}
+
+/** What registering one folder did; only folders actually read count against a pass's batch size. */
+type Registered = 'known' | 'read';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Registers run folders the app did not create. Each pass reads at most `scanBatchSize` folders per runs folder
- * and continues where the previous pass stopped, so a workspace with many old runs never holds the worker.
- * Read only: nothing in a run folder is written, moved or deleted.
+ * Registers run folders the app did not create. Each pass reads at most `scanBatchSize` new folders per runs
+ * folder and continues where the previous pass stopped, so a workspace with many old runs never holds the worker;
+ * folders already registered do not count. Read only: nothing in a run folder is written, moved or deleted.
  */
 export class ExternalRunsScanner {
-  /** Folders that are invalid; warned once and not read again by this API process. */
-  private readonly invalid = new Set<string>();
+  /** Folders that were invalid, with the time they were last read; warned once, read again after `folderRetryMs`. */
+  private readonly invalid = new Map<string, number>();
   /** Folders whose last read failed for another reason (busy, permissions): retried, warned once. */
   private readonly failing = new Set<string>();
   private readonly directories = new Map<string, Dir>();
@@ -71,13 +80,14 @@ export class ExternalRunsScanner {
   }
 
   /**
-   * Reads every unregistered folder in one repository's runs folder, so a run start sees every external run of
-   * its task. Registered and invalid folders cost one directory entry each.
+   * Before a run start: reads the newest `startScanLimit` unregistered folders of one workspace's runs folder, so
+   * the start sees an external run of its task that is still working, without reading hundreds of old folders on
+   * a first start (QA 011, L1). Older unregistered folders are left to the bounded passes.
    */
-  async scanRepository(repository: string, settings: RunSettings): Promise<void> {
+  async scanRepository(workspace: string, settings: RunSettings): Promise<void> {
     await this.scanning;
     const projects = await this.projects();
-    const root = join(repository, settings.runsFolder);
+    const root = join(workspace, settings.runsFolder);
     let directory: Dir;
     try { directory = await opendir(root); }
     catch (error) {
@@ -85,13 +95,20 @@ export class ExternalRunsScanner {
       return;
     }
     const recorded = await this.recorded();
+    const unread: { name: string; modified: number }[] = [];
     try {
       for await (const entry of directory) {
-        if (entry.isDirectory()) await this.register(root, entry.name, projects, recorded, settings);
+        if (!entry.isDirectory() || entry.name === settings.backlogFolder) continue;
+        const key = pathKey(join(root, entry.name));
+        if (recorded.has(key) || !this.due(key, settings)) continue;
+        const modified = await stat(join(root, entry.name)).then((info) => info.mtimeMs, () => 0);
+        unread.push({ name: entry.name, modified });
       }
     } catch (error) {
       this.warn(`Cannot scan ${root}: ${message(error)}`);
     }
+    unread.sort((a, b) => b.modified - a.modified);
+    for (const { name } of unread.slice(0, settings.startScanLimit)) await this.register(root, name, projects, recorded, settings);
   }
 
   async close(): Promise<void> {
@@ -100,8 +117,15 @@ export class ExternalRunsScanner {
     this.directories.clear();
   }
 
-  private projects(): Promise<Project[]> {
-    return this.db.selectFrom('projects').select(['id', 'repositoryPath']).orderBy('id').execute();
+  private async projects(): Promise<Project[]> {
+    const rows = await this.db.selectFrom('projects').select(['id', 'repositoryPath', 'workspacePath']).orderBy('id').execute();
+    return rows.map((row) => ({ id: row.id, workspace: workspaceOf(row) }));
+  }
+
+  /** Whether a folder may be read now: not invalid, or invalid long enough ago to be read again. */
+  private due(key: string, settings: RunSettings): boolean {
+    const since = this.invalid.get(key);
+    return since === undefined || Date.now() - since >= settings.folderRetryMs;
   }
 
   private async recorded(): Promise<Set<string>> {
@@ -112,10 +136,10 @@ export class ExternalRunsScanner {
   private async scanRoots(settings: RunSettings): Promise<void> {
     const projects = await this.projects();
     const recorded = await this.recorded();
-    // Several projects can share a repository (imported products of one workspace): read each runs folder once.
+    // Several projects share a workspace (imported products of one studio): read each runs folder once.
     const roots = new Map<string, string>();
     for (const project of projects) {
-      const root = join(project.repositoryPath, settings.runsFolder);
+      const root = join(project.workspace, settings.runsFolder);
       if (!roots.has(pathKey(root))) roots.set(pathKey(root), root);
     }
     for (const [key, root] of roots) {
@@ -125,7 +149,7 @@ export class ExternalRunsScanner {
           directory = await opendir(root);
           this.directories.set(key, directory);
         }
-        for (let count = 0; count < settings.scanBatchSize; count += 1) {
+        for (let count = 0; count < settings.scanBatchSize;) {
           const entry = await directory.read();
           if (entry === null) {
             // The next pass starts over and picks up folders created since this one began.
@@ -133,7 +157,8 @@ export class ExternalRunsScanner {
             await directory.close();
             break;
           }
-          if (entry.isDirectory()) await this.register(root, entry.name, projects, recorded, settings);
+          // Registered folders cost one directory entry and do not count (QA 011, M1).
+          if (entry.isDirectory() && await this.register(root, entry.name, projects, recorded, settings) === 'read') count += 1;
         }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.warn(`Cannot scan ${root}: ${message(error)}`);
@@ -144,24 +169,26 @@ export class ExternalRunsScanner {
     }
   }
 
-  /** Registers one folder unless it is recorded, invalid or not started yet. Never throws. */
-  private async register(root: string, name: string, projects: Project[], recorded: Set<string>, settings: RunSettings): Promise<void> {
-    if (name === settings.backlogFolder) return;
+  /** Registers one folder unless it is recorded, invalid (until its retry time) or not started yet. Never throws. */
+  private async register(root: string, name: string, projects: Project[], recorded: Set<string>, settings: RunSettings): Promise<Registered> {
+    if (name === settings.backlogFolder) return 'known';
     const folder = join(root, name);
     const key = pathKey(folder);
-    if (recorded.has(key) || this.invalid.has(key)) return;
+    if (recorded.has(key) || !this.due(key, settings)) return 'known';
     try {
       if (await this.insert(root, folder, name, key, projects, settings)) recorded.add(key);
       this.failing.delete(key);
+      if (this.invalid.delete(key)) this.warn(`External run folder ${folder} is readable now`);
     } catch (error) {
       if (error instanceof InvalidRunFolder) {
-        this.invalid.add(key);
-        this.warn(`Skipping external run folder ${folder}: ${error.message}`);
+        if (!this.invalid.has(key)) this.warn(`Skipping external run folder ${folder} for now, will read it again later: ${error.message}`);
+        this.invalid.set(key, Date.now());
       } else if (!this.failing.has(key)) {
         this.failing.add(key);
         this.warn(`Cannot read external run folder ${folder} yet, will retry: ${message(error)}`);
       }
     }
+    return 'read';
   }
 
   /** Returns false when the folder has no complete line yet: a new run is checked again on the next pass. */
@@ -172,7 +199,7 @@ export class ExternalRunsScanner {
       // Missing or still empty: the runtime writes `run.started` right after creating the folder.
       let present = true;
       try { await stat(file); } catch { present = false; }
-      if (present || Date.now() - (await stat(folder)).mtimeMs < settings.externalIdleMs) return false;
+      if (present || Date.now() - (await stat(folder)).mtimeMs < settings.missingEventsGraceMs) return false;
       throw new InvalidRunFolder(`no ${settings.eventsFile}`);
     }
     const first = parseEventLine(chunk.lines[0]!, 1, new Date());
@@ -188,8 +215,8 @@ export class ExternalRunsScanner {
       throw new InvalidRunFolder('run.started lacks workspace, task, providers or permissions');
     }
     const rootKey = pathKey(root);
-    const owners = projects.filter((project) => pathKey(join(project.repositoryPath, settings.runsFolder)) === rootKey);
-    const linkable = owners.filter((project) => pathKey(project.repositoryPath) === pathKey(workspace));
+    const owners = projects.filter((project) => pathKey(join(project.workspace, settings.runsFolder)) === rootKey);
+    const linkable = owners.filter((project) => pathKey(project.workspace) === pathKey(workspace));
     // The import stores <product>/tasks/<file> in lower case; the runtime reports the path within the workspace.
     const matched = linkable.length === 0 ? undefined : await this.db.selectFrom('tasks').select(['id', 'projectId'])
       .where('projectId', 'in', linkable.map((project) => project.id))

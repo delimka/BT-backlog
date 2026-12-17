@@ -29,7 +29,7 @@ function ProjectList({ projects }: { projects: readonly Project[] }) {
 }
 
 export default async function HomePage() {
-  const [health, projects] = await Promise.all([checkApiHealth(process.env), api.listProjects()]);
+  const [health, projects] = await Promise.all([checkApiHealth(), api.listProjects()]);
   return (
     <>
       <h1>Backlog</h1>

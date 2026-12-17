@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { Kysely } from 'kysely';
 import { Client } from 'pg';
 import { findWorkspaceRoot, loadRootEnv, readApiConfig, type ApiConfig } from '../../src/config';
-import { DATABASE_TIMEOUT_MS } from '../../src/database/database.module';
 import { createKysely } from '../../src/database/kysely';
 import type { Database } from '../../src/database/schema';
 
@@ -38,8 +37,8 @@ export async function requireTestDatabase(start: string): Promise<ApiConfig> {
     user,
     password,
     database,
-    connectionTimeoutMillis: DATABASE_TIMEOUT_MS,
-    query_timeout: DATABASE_TIMEOUT_MS,
+    connectionTimeoutMillis: config.database.timeoutMs,
+    query_timeout: config.database.timeoutMs,
   });
   try {
     await client.connect();
@@ -60,7 +59,7 @@ export interface TestDatabase {
 }
 
 async function admin(config: ApiConfig, statement: string): Promise<void> {
-  const client = new Client({ ...config.database, database: 'postgres', connectionTimeoutMillis: DATABASE_TIMEOUT_MS });
+  const client = new Client({ ...config.database, database: 'postgres', connectionTimeoutMillis: config.database.timeoutMs });
   await client.connect();
   try {
     await client.query(statement);

@@ -1,11 +1,19 @@
-import { apiBaseUrl } from '../health/api-health';
+import { apiBaseUrl, webSettings, type WebEnv } from '../config';
 
 /** Stream the API response without buffering. Cancellation at either browser boundary closes upstream. */
-export async function proxyRunStream(request: Request, id: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
+export async function proxyRunStream(request: Request, id: string, fetchImpl: typeof fetch = fetch, env?: WebEnv): Promise<Response> {
+  let settings: ReturnType<typeof webSettings>;
+  let baseUrl: string;
+  try {
+    settings = webSettings(env);
+    baseUrl = apiBaseUrl(env);
+  } catch {
+    return Response.json({ message: 'The web app\'s settings are invalid; see docs/settings.md.' }, { status: 503 });
+  }
   const upstreamAbort = new AbortController();
   const abort = () => upstreamAbort.abort();
   request.signal.addEventListener('abort', abort, { once: true });
-  const lifetime = setTimeout(abort, 65_000);
+  const lifetime = setTimeout(abort, settings.streamLifetimeMs);
   const cleanup = () => {
     clearTimeout(lifetime);
     request.signal.removeEventListener('abort', abort);
@@ -16,9 +24,9 @@ export async function proxyRunStream(request: Request, id: string, fetchImpl: ty
     const url = new URL(request.url);
     const after = url.searchParams.get('after') ?? '0';
     const lastId = request.headers.get('last-event-id');
-    connect = setTimeout(abort, 5000);
+    connect = setTimeout(abort, settings.streamConnectTimeoutMs);
     if (request.signal.aborted) abort();
-    const upstream = await fetchImpl(`${apiBaseUrl(process.env)}/runs/${encodeURIComponent(id)}/events/stream?after=${encodeURIComponent(after)}`, {
+    const upstream = await fetchImpl(`${baseUrl}/runs/${encodeURIComponent(id)}/events/stream?after=${encodeURIComponent(after)}`, {
       cache: 'no-store',
       headers: lastId === null ? {} : { 'Last-Event-ID': lastId },
       signal: upstreamAbort.signal,

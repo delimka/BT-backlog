@@ -8,9 +8,6 @@ export const DATABASE_POOL = Symbol('DATABASE_POOL');
 /** The typed query builder over `DATABASE_POOL`; the module closes the pool on shutdown. */
 export const KYSELY = Symbol('KYSELY');
 
-/** Upper bound for opening a connection and for a single query, in milliseconds. */
-export const DATABASE_TIMEOUT_MS = 2000;
-
 export function createPool(config: DatabaseConfig): Pool {
   const pool = new Pool({
     host: config.host,
@@ -18,9 +15,9 @@ export function createPool(config: DatabaseConfig): Pool {
     user: config.user,
     password: config.password,
     database: config.database,
-    max: 10,
-    connectionTimeoutMillis: DATABASE_TIMEOUT_MS,
-    query_timeout: DATABASE_TIMEOUT_MS,
+    max: config.poolSize,
+    connectionTimeoutMillis: config.timeoutMs,
+    query_timeout: config.timeoutMs,
   });
   // An idle client can fail when the database restarts; without a listener that error would crash the process.
   pool.on('error', (error) => {

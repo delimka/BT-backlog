@@ -25,6 +25,8 @@ export async function getRun(db: Kysely<Database>, id: string): Promise<Run | un
 
 export interface RunResult {
   status: Exclude<RunStatus, 'running'>;
+  /** An external run that went quiet without a final event; it is reopened if its events file grows. */
+  endedWithoutFinalEvent?: boolean;
   finalMessage: string | null;
   commits: string[];
   exitCode?: number | null;
@@ -75,6 +77,8 @@ export async function listRunEvents(db: Kysely<Database>, runId: string): Promis
 export const RUNNABLE_STATUSES: readonly TaskStatus[] = ['todo', 'in_progress', 'waiting_for_quota'];
 
 export interface RunStart extends NewRun {
+  /** The usage threshold the run is started with, in percent. */
+  quotaThreshold: number;
   runDirectory: string;
   eventsFile: string;
   logFile: string;
@@ -142,6 +146,21 @@ export async function listRunsForProject(db: Kysely<Database>, projectId: string
 
 export async function listRunningRuns(db: Kysely<Database>): Promise<Run[]> {
   return db.selectFrom('runs').selectAll().where('status', '=', 'running').orderBy('id').execute();
+}
+
+/** External runs ended because they went quiet without a final event. */
+export async function listEndedExternalRuns(db: Kysely<Database>): Promise<Run[]> {
+  return db.selectFrom('runs').selectAll().where('origin', '=', 'external').where('status', '=', 'failed')
+    .where('endedWithoutFinalEvent', '=', true).orderBy('id').execute();
+}
+
+/** Sets such a run running again; false when it was not one (any more). */
+export async function reopenExternalRun(db: Kysely<Database>, id: string): Promise<boolean> {
+  const reopened = await db.updateTable('runs')
+    .set({ status: 'running', finishedAt: null, failureReason: null, endedWithoutFinalEvent: false, lastActivityAt: sql<Date>`now()` })
+    .where('id', '=', id).where('status', '=', 'failed').where('endedWithoutFinalEvent', '=', true)
+    .executeTakeFirst();
+  return reopened.numUpdatedRows > 0n;
 }
 
 /** Events after `after` (a sequence number), oldest first, at most `limit`. */

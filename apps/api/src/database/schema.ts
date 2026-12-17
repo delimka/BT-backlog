@@ -17,6 +17,11 @@ export interface ProjectsTable {
   id: Id;
   name: string;
   repositoryPath: string;
+  /**
+   * The folder the agent runtime runs in (its `--workspace`, holding the runs folder and the shared handoff);
+   * null uses the repository path. Imported products live below the studio root, which is their workspace.
+   */
+  workspacePath: string | null;
   /** Null while the project is active. Set only with `now()`. */
   cancelledAt: ColumnType<Date | null, never, Date | null>;
   createdAt: CreatedAt;
@@ -107,6 +112,10 @@ export interface RunsTable {
   taskFileDigest: string | null;
   /** Problems with the task file the agent wrote: a handoff not stored, a status ignored. */
   warnings: Generated<string[]>;
+  /** The usage threshold the app gave the runtime, in percent; null for external runs and older runs (task 012). */
+  quotaThreshold: ColumnType<number | null, number | null | undefined, never>;
+  /** An external run ended without a final event; the worker reopens it if its events file grows again. */
+  endedWithoutFinalEvent: Generated<boolean>;
 }
 
 export interface RunEventsTable {
@@ -138,8 +147,27 @@ export interface ApprovalsTable {
   createdAt: CreatedAt;
 }
 
+/** Run-time settings changed in the app (migration 0007); absent keys use the environment or the default. */
+export interface SettingsTable {
+  key: string;
+  value: ColumnType<unknown, string, string>;
+  changedAt: ColumnType<Date, Date | undefined, Date>;
+  changedBy: string;
+}
+
+/** Every change to a setting: old and new value (null: the start value), who and when. */
+export interface SettingChangesTable {
+  id: Id;
+  key: string;
+  oldValue: ColumnType<unknown, string | null, never>;
+  newValue: ColumnType<unknown, string | null, never>;
+  changedAt: CreatedAt;
+  changedBy: string;
+}
+
 export interface Database {
-  runSettings: { singleton: Generated<boolean>; value: ColumnType<unknown, string, string> };
+  settings: SettingsTable;
+  settingChanges: SettingChangesTable;
   projects: ProjectsTable;
   roles: RolesTable;
   tasks: TasksTable;

@@ -20,7 +20,7 @@ export type Fields = Record<string, unknown>;
  * Longest accepted text per field, in characters. Keeps names within the unique index row limit and stops
  * oversized bodies from reaching the database. Fields not listed get `DEFAULT_MAX_LENGTH`.
  */
-const MAX_LENGTH: Readonly<Record<string, number>> = { name: 200, repositoryPath: 1000, title: 300 };
+const MAX_LENGTH: Readonly<Record<string, number>> = { name: 200, repositoryPath: 1000, workspacePath: 1000, title: 300 };
 const DEFAULT_MAX_LENGTH = 20000;
 
 /** The largest PostgreSQL `bigint`; ids above it cannot exist. */

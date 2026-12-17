@@ -13,7 +13,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:f
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Kysely } from 'kysely';
-import type { RunsConfig } from '../config';
+import { RUNTIME_OUT_OF_USAGE_EXIT, runSettingsOf, type RunSettings } from '../config';
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
@@ -21,14 +21,16 @@ import { getHandoff, HANDOFF_FIELDS, saveHandoff, sameHandoff } from '../handoff
 import { mapStatus } from '../import/task-file';
 import { lastLine, parseEventLine, readEventLines } from './run-events-file';
 import { digest, invalidStatusWarning, NOT_STORED, readRunTaskFile, taskFileText, writeFileAtomic, type RunTaskFile } from './run-task-file';
-import { newRunPaths, runtimeLaunch, type RunPaths } from './runtime-launch';
+import { newRunPaths, runtimeLaunch, writeRunProfile, type RunPaths } from './runtime-launch';
 import { ExternalRunsScanner, externalRunnerAlive, processIsAlive } from './external-runs';
-import { DEFAULT_RUN_SETTINGS, getRunSettings, type RunSettings } from './run-settings';
+import { SettingsService } from '../settings/settings.service';
 import {
   addRunWarnings,
   completeRun,
   getRun,
+  listEndedExternalRuns,
   listRunningRuns,
+  reopenExternalRun,
   recordTaskFile,
   setRunPid,
   startRun,
@@ -38,12 +40,11 @@ import {
 
 export const RUNS_CONFIG = Symbol('RUNS_CONFIG');
 
-/** How often running runs' event files are read. The live view needs events within 2 seconds of being written. */
-export const POLL_INTERVAL_MS = DEFAULT_RUN_SETTINGS.pollIntervalMs;
-/** Runs without a profile are recorded with this name. */
-export const DEFAULT_PROFILE_NAME = DEFAULT_RUN_SETTINGS.defaultProfileName;
-/** The runtime's exit code when every provider is out of usage. */
-const OUT_OF_USAGE_EXIT = 75;
+/** How the API starts runs; read at start (task 006). Everything else comes from the run-time settings. */
+export interface RunsConfig {
+  /** The runtime's entry point (`src/run-task.ts` in the runtime repository); null when runs are not set up. */
+  runtimeEntry: string | null;
+}
 
 interface Started {
   child: ChildProcess;
@@ -82,13 +83,16 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
   private currentPoll: Promise<void> | undefined;
   private stopped = true;
   private lastScan = -Infinity;
-  private settings: RunSettings = DEFAULT_RUN_SETTINGS;
+  /** The run-time settings, read again at every poll and start, so a change applies without a restart. */
+  private settings: RunSettings;
   private readonly discovery: ExternalRunsScanner;
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<Database>,
     @Inject(RUNS_CONFIG) private readonly runs: RunsConfig,
+    @Inject(SettingsService) private readonly config: SettingsService,
   ) {
+    this.settings = runSettingsOf(config.start.values);
     this.discovery = new ExternalRunsScanner(db, (message) => this.logger.warn(message));
   }
 
@@ -111,23 +115,26 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     await this.discovery.close();
   }
 
+  /** Starts a run in the project's run workspace with the settings in effect now. */
   async start(task: Task, repository: string, provider: Provider): Promise<StartedRun> {
-    this.settings = await getRunSettings(this.db);
-    await this.followExternal(task, repository);
+    const settings = await this.config.runSettings();
+    this.settings = settings;
+    await this.followExternal(task, repository, settings);
     const runtimeEntry = this.runs.runtimeEntry;
     if (runtimeEntry === null) {
       throw new ServiceUnavailableException('Runs are not set up: set BT_RUNTIME_ENTRY to the runtime\'s src/run-task.ts');
     }
-    if (!existsSync(join(repository, this.settings.handoffFile))) {
+    if (!existsSync(join(repository, settings.handoffFile))) {
       throw new ConflictException(
-        `The project repository is not set up for runs: run "node <runtime>/src/run-task.ts --init" in ${repository}`,
+        `The project's run workspace is not set up for runs: run "node <runtime>/src/run-task.ts --init" in ${repository}`,
       );
     }
-    const paths = newRunPaths(repository, undefined, this.settings);
+    const paths = newRunPaths(repository, undefined, settings);
     const result = await startRun(this.db, {
       taskId: task.id,
       startProvider: provider,
-      permissionProfile: this.runs.profile ?? this.settings.defaultProfileName,
+      permissionProfile: settings.agentProfile ?? settings.defaultProfileName,
+      quotaThreshold: settings.quotaThresholdPercent,
       runDirectory: paths.runDirectory,
       eventsFile: paths.eventsFile,
       logFile: paths.logFile,
@@ -143,7 +150,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
       case 'started':
         break;
     }
-    const run = await this.launch(result.run, result.task, repository, paths, provider, runtimeEntry);
+    const run = await this.launch(result.run, result.task, repository, paths, provider, runtimeEntry, settings);
     return { run, task: result.task };
   }
 
@@ -151,10 +158,10 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
    * Registers every external run folder of the repository and reads the task's external runs, so a start sees an
    * external run that is still working and does not trip over one that has ended. Runs between worker passes.
    */
-  private async followExternal(task: Task, repository: string): Promise<void> {
+  private async followExternal(task: Task, repository: string, settings: RunSettings): Promise<void> {
     while (this.currentPoll !== undefined) await this.currentPoll;
     const work = (async () => {
-      await this.discovery.scanRepository(repository, this.settings);
+      await this.discovery.scanRepository(repository, settings);
       const runs = await this.db.selectFrom('runs').selectAll().where('taskId', '=', task.id)
         .where('origin', '=', 'external').where('status', '=', 'running').execute();
       for (const run of runs) await this.follow(run);
@@ -179,6 +186,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     paths: RunPaths,
     provider: Provider,
     runtimeEntry: string,
+    settings: RunSettings,
   ): Promise<Run> {
     let descriptor: number | undefined;
     try {
@@ -187,8 +195,14 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
       writeFileAtomic(paths.taskFile, text);
       // The file as written is not a change to read back.
       await recordTaskFile(this.db, run.id, digest(text));
+      if (settings.agentProfile !== null) writeRunProfile(settings.agentProfile, paths.profileFile, settings.quotaThresholdPercent);
       descriptor = openSync(paths.logFile, 'w');
-      const launch = runtimeLaunch({ ...this.runs, runtimeEntry }, repository, paths, provider, descriptor);
+      const launch = runtimeLaunch({
+        runtimeEntry,
+        timeoutSeconds: settings.runTimeoutSeconds,
+        quotaThresholdPercent: settings.quotaThresholdPercent,
+        profile: settings.agentProfile === null ? null : paths.profileFile,
+      }, repository, paths, provider, descriptor);
       const child = spawn(launch.command, launch.args, launch.options);
       const started: Started = { child, exitCode: null, exited: false, spawnError: null };
       child.once('error', (error) => {
@@ -221,7 +235,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
 
   private async pollOnce(): Promise<void> {
     try {
-      this.settings = await getRunSettings(this.db);
+      this.settings = await this.config.runSettings();
       if (Date.now() - this.lastScan >= this.settings.scanIntervalMs) {
         await this.discovery.scan(this.settings);
         this.lastScan = Date.now();
@@ -230,6 +244,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
         try { await this.follow(run); }
         catch (error) { this.logger.error(`Run ${run.id}: ${error instanceof Error ? error.message : String(error)}`); }
       }
+      await this.reopenGrownExternalRuns();
     } catch (error) {
       this.logger.error(`Reading running runs failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -273,7 +288,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
       const current = (await getRun(this.db, run.id))!;
       const active = current.lastActivityAt !== null && Date.now() - current.lastActivityAt.getTime() < this.settings.externalIdleMs;
       if (active || (run.runDirectory !== null && await externalRunnerAlive(run.runDirectory, run.startedAt, this.settings))) return;
-      await this.finish(run, { status: 'failed', finalMessage: null, commits: [],
+      await this.finish(run, { status: 'failed', finalMessage: null, commits: [], endedWithoutFinalEvent: true,
         failureReason: 'The external run ended without a final event. The last event time is shown above.' });
       return;
     }
@@ -293,6 +308,19 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
         (exitCode === null ? '' : ` (exit code ${exitCode})`) +
         (output === null ? '' : `: ${output}`),
     });
+  }
+
+  /**
+   * An external run that went quiet without a live runner was ended without a final event; if its events file
+   * has new complete lines later (a runner that was only slow, or continued the folder), the run is reopened and
+   * followed again from where it stopped (QA 011, L3).
+   */
+  private async reopenGrownExternalRuns(): Promise<void> {
+    for (const run of await listEndedExternalRuns(this.db)) {
+      if (run.eventsFile === null) continue;
+      if (readEventLines(run.eventsFile, Number(run.eventsOffset), this.settings.maxReadBytes).lines.length === 0) continue;
+      if (await reopenExternalRun(this.db, run.id)) this.logger.log(`Run ${run.id}: new events after it ended without a final event; following it again`);
+    }
   }
 
   private async finishFromEvent(run: Run, type: string, payload: Record<string, unknown>): Promise<void> {
@@ -318,7 +346,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
         failureReason:
           exitCode === 0
             ? null
-            : exitCode === OUT_OF_USAGE_EXIT
+            : exitCode === RUNTIME_OUT_OF_USAGE_EXIT
               ? 'Both providers are out of usage'
               : `The runtime finished with exit code ${String(exitCode)}`,
       },

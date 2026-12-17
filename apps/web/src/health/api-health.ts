@@ -1,27 +1,11 @@
+import { apiBaseUrl, WebConfigError, webSettings, type WebEnv } from '../config';
+
 /** What the home page knows about the API, derived from `GET /health`. */
 export type ApiHealth =
   | { state: 'ok' }
   | { state: 'database_down' }
   | { state: 'misconfigured' }
   | { state: 'unreachable'; reason: 'timeout' | 'no_response' | 'unexpected_response' };
-
-export const API_HEALTH_TIMEOUT_MS = 2000;
-const DEFAULT_API_PORT = 3001;
-
-/** A setting in the root .env that the web app cannot use. */
-export class ApiConfigError extends Error {
-  override name = 'ApiConfigError';
-}
-
-/** The API listens on the loopback interface only (see apps/api/src/config.ts). */
-export function apiBaseUrl(env: Record<string, string | undefined>): string {
-  const raw = env.API_PORT?.trim();
-  const port = raw === undefined || raw === '' ? DEFAULT_API_PORT : Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new ApiConfigError('API_PORT must be a port number between 1 and 65535');
-  }
-  return `http://127.0.0.1:${port}`;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -37,8 +21,8 @@ async function readJson(response: Response): Promise<unknown> {
 
 export async function fetchApiHealth(
   baseUrl: string,
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs: number = API_HEALTH_TIMEOUT_MS,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
 ): Promise<ApiHealth> {
   let response: Response;
   try {
@@ -65,19 +49,18 @@ export async function fetchApiHealth(
   return { state: 'unreachable', reason: 'unexpected_response' };
 }
 
-/** Health as the home page shows it. A wrong API_PORT is reported as a state, not thrown, so the page still renders. */
-export async function checkApiHealth(
-  env: Record<string, string | undefined>,
-  fetchImpl: typeof fetch = fetch,
-): Promise<ApiHealth> {
+/** Health as the home page shows it. A wrong setting is reported as a state, not thrown, so the page still renders. */
+export async function checkApiHealth(env?: WebEnv, fetchImpl: typeof fetch = fetch): Promise<ApiHealth> {
   let baseUrl: string;
+  let timeoutMs: number;
   try {
     baseUrl = apiBaseUrl(env);
+    timeoutMs = webSettings(env).healthTimeoutMs;
   } catch (error) {
-    if (error instanceof ApiConfigError) {
+    if (error instanceof WebConfigError) {
       return { state: 'misconfigured' };
     }
     throw error;
   }
-  return fetchApiHealth(baseUrl, fetchImpl);
+  return fetchApiHealth(baseUrl, fetchImpl, timeoutMs);
 }
