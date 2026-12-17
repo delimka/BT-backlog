@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import axe from 'axe-core';
+import type * as FakeOllamaFixture from '../../../api/test/fixtures/fake-ollama.mjs';
 
 // The local model helper in the browser (task 013), against a fake Ollama server: a run summary stored and shown, a
 // request cancelled mid-way, and a handoff draft edited and saved through the handoff form. axe on each page.
@@ -16,7 +17,7 @@ const { startBrowserApi } = requireApi('../../../api/test/fixtures/browser-api.m
     close(): Promise<void>;
   }>;
 };
-const { startFakeOllama, SUMMARY_TEXT } = requireApi('../../../api/test/fixtures/fake-ollama.mjs') as typeof import('../../../api/test/fixtures/fake-ollama.mjs');
+const { startFakeOllama, SUMMARY_TEXT } = requireApi('../../../api/test/fixtures/fake-ollama.mjs') as typeof FakeOllamaFixture;
 declare global { interface Window { axe: typeof axe } }
 const API = 'http://127.0.0.1:3101';
 let server: Awaited<ReturnType<typeof startBrowserApi>>;
