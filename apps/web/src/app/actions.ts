@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { api, type ApiResult, type Task } from '../api/backlog-api';
 import type { FormState } from '../forms/form-state';
 import { startRun } from '../runs/runs-api';
+import { saveSetting } from '../settings/settings-api';
 
 /**
  * Server actions behind every form. They call the API from the server; a 400 or 409 naming a field comes back as
@@ -32,7 +33,7 @@ function refreshPages(): void {
   revalidatePath('/', 'layout');
 }
 
-const PROJECT_FIELDS = ['name', 'repositoryPath'] as const;
+const PROJECT_FIELDS = ['name', 'repositoryPath', 'workspacePath'] as const;
 
 export async function startRunAction(taskId: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const provider = text(formData, 'provider');
@@ -45,7 +46,9 @@ export async function startRunAction(taskId: string, _previous: FormState, formD
 
 export async function createProjectAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const submitted = values(formData, PROJECT_FIELDS);
-  const result = await api.createProject({ name: submitted.name ?? '', repositoryPath: submitted.repositoryPath ?? '' });
+  const result = await api.createProject({
+    name: submitted.name ?? '', repositoryPath: submitted.repositoryPath ?? '', workspacePath: submitted.workspacePath ?? '',
+  });
   if (!result.ok) return failure(result, submitted);
   refreshPages();
   redirect(`/projects/${result.data.id}`);
@@ -62,6 +65,24 @@ export async function updateProjectAction(projectId: string, _previous: FormStat
 export async function cancelProjectAction(projectId: string): Promise<void> {
   await api.cancelProject(projectId);
   refreshPages();
+}
+
+/** Saves one run-time setting, or with the "Use start value" button sets it back to its start value. */
+export async function saveSettingAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const reset = text(formData, 'reset') === '1';
+  const submitted = { value: text(formData, 'value') };
+  const result = await saveSetting(key, reset ? null : submitted.value);
+  if (!result.ok) {
+    if (result.field === key) return { status: 'error', errors: { value: result.message }, values: submitted };
+    return failure(result, submitted);
+  }
+  refreshPages();
+  return {
+    status: 'saved',
+    errors: {},
+    message: reset ? 'Back to the start value. It applies from its next use, without a restart.' : 'Saved. It applies from its next use, without a restart.',
+    values: {},
+  };
 }
 
 const TASK_FIELDS = ['title', 'description', 'acceptanceCriteria', 'role', 'priority', 'status'] as const;

@@ -31,6 +31,7 @@ export const WEB_SETTINGS = {
   healthTimeoutMs: { label: 'Time the API health check may take', unit: 'ms', env: 'BT_WEB_HEALTH_TIMEOUT_MS', default: 2 * SECOND, min: 100, max: MINUTE },
   streamConnectTimeoutMs: { label: 'Time to open the live view stream', unit: 'ms', env: 'BT_WEB_STREAM_CONNECT_TIMEOUT_MS', default: 5 * SECOND, min: 100, max: MINUTE },
   streamLifetimeMs: { label: 'Longest live view proxy connection', unit: 'ms', env: 'BT_WEB_STREAM_LIFETIME_MS', default: 65 * SECOND, min: SECOND, max: HOUR },
+  recentDecisions: { label: 'Decided approvals shown on the approvals page', unit: 'requests', env: 'BT_WEB_RECENT_DECISIONS', default: 20, min: 1, max: 1000 },
 } as const satisfies Record<string, WebSettingSpec>;
 
 export type WebSettingKey = keyof typeof WEB_SETTINGS;

@@ -11,6 +11,8 @@ export interface Project {
   id: string;
   name: string;
   repositoryPath: string;
+  /** The folder the agent runtime runs in; null uses the repository path. */
+  workspacePath: string | null;
   cancelledAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -144,8 +146,8 @@ const id = (value: string) => encodeURIComponent(value);
 export const api = {
   listProjects: () => callApi<Project[]>('GET', '/projects'),
   getProject: (projectId: string) => callApi<Project>('GET', `/projects/${id(projectId)}`),
-  createProject: (input: { name: string; repositoryPath: string }) => callApi<Project>('POST', '/projects', input),
-  updateProject: (projectId: string, input: { name?: string; repositoryPath?: string }) =>
+  createProject: (input: { name: string; repositoryPath: string; workspacePath: string }) => callApi<Project>('POST', '/projects', input),
+  updateProject: (projectId: string, input: { name?: string; repositoryPath?: string; workspacePath?: string }) =>
     callApi<Project>('PATCH', `/projects/${id(projectId)}`, input),
   cancelProject: (projectId: string) => callApi<Project>('POST', `/projects/${id(projectId)}/cancel`),
 

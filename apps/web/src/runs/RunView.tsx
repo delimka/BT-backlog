@@ -13,7 +13,7 @@ function permissionText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-export function RunView({ initialRun, initialEvents }: { initialRun: Run; initialEvents: RunEvent[] }) {
+export function RunView({ initialRun, initialEvents, retryMs }: { initialRun: Run; initialEvents: RunEvent[]; retryMs: number }) {
   const [run, setRun] = useState(initialRun);
   const [events, setEvents] = useState(initialEvents);
   // Match server markup on hydration, then tick from the browser clock.
@@ -24,7 +24,7 @@ export function RunView({ initialRun, initialEvents }: { initialRun: Run; initia
   useEffect(() => {
     if (initialRun.status !== 'running') return;
     const clock = setInterval(() => setNow(Date.now()), 1000);
-    const unsubscribe = subscribeToRun(initialRun.id, initialCursor, {
+    const unsubscribe = subscribeToRun(initialRun.id, initialCursor, retryMs, {
       event(event) {
         setEvents((previous) => [...previous, event]);
         setNow(Date.now());
@@ -37,7 +37,7 @@ export function RunView({ initialRun, initialEvents }: { initialRun: Run; initia
       opened: () => setNow(Date.now()),
     });
     return () => { unsubscribe(); clearInterval(clock); };
-  }, [initialRun.id, initialRun.status, initialCursor]);
+  }, [initialRun.id, initialRun.status, initialCursor, retryMs]);
 
   const progress = runProgress(run, events);
   const external = run.origin === 'external';
@@ -57,6 +57,9 @@ export function RunView({ initialRun, initialEvents }: { initialRun: Run; initia
         {external && run.lastEventAt !== null ? <div><dt>Last event</dt><dd><time dateTime={run.lastEventAt}>{formatTime(run.lastEventAt)}</time></dd></div> : null}
         {run.providerOrder.length === 0 ? null : <div><dt>Provider order</dt><dd>{run.providerOrder.map(providerName).join(', ')}</dd></div>}
         <div><dt>Profile</dt><dd>{run.permissionProfile}</dd></div>
+        <div><dt>Usage threshold</dt><dd>{run.quotaThreshold === null
+          ? external ? 'Set by the run\'s own profile or command line' : 'Not recorded (run started before task 012)'
+          : `${run.quotaThreshold}%`}</dd></div>
       </dl>
       {run.permissions === null ? null : (
         <details className="run-permissions">

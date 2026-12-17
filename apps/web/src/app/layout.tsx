@@ -27,6 +27,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <li>
                 <Link href="/approvals">Approvals</Link>
               </li>
+              <li>
+                <Link href="/settings">Settings</Link>
+              </li>
             </ul>
           </nav>
         </header>

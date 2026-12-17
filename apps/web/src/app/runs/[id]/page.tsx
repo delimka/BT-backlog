@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { LoadError } from '../../../backlog/LoadError';
 import { RunView } from '../../../runs/RunView';
 import { getRun, storedEvents } from '../../../runs/runs-api';
+import { listSettings, numberSetting } from '../../../settings/settings-api';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Run' };
@@ -15,7 +16,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     if (run.status === 404) notFound();
     return <><h1>Run</h1><LoadError what="the run" message={run.message} /></>;
   }
-  const events = await storedEvents(id);
+  const [events, settings] = await Promise.all([storedEvents(id), listSettings()]);
+  const retryMs = settings.ok ? numberSetting(settings.data, 'streamRetryMs') : undefined;
   return (
     <>
       <p className="breadcrumb">
@@ -24,7 +26,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           : <Link href="/">Projects</Link>}
       </p>
       <h1>Run {run.data.id}</h1>
-      {events.ok ? <RunView key={`${run.data.id}:${run.data.status}:${events.data.at(-1)?.sequence ?? 0}`} initialRun={run.data} initialEvents={events.data} /> : <LoadError what="the run events" message={events.message} />}
+      {!events.ok ? <LoadError what="the run events" message={events.message} />
+        : retryMs === undefined ? <LoadError what="the live view settings" message={settings.ok ? 'The reconnect delay is missing.' : settings.message} />
+        : <RunView key={`${run.data.id}:${run.data.status}:${events.data.at(-1)?.sequence ?? 0}`} initialRun={run.data} initialEvents={events.data} retryMs={retryMs} />}
     </>
   );
 }

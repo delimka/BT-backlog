@@ -14,7 +14,8 @@ export async function storedEvents(id: string): Promise<ApiResult<RunEvent[]>> {
     const page = await callApi<RunEvent[]>('GET', `/runs/${pathId(id)}/events?after=${after}`);
     if (!page.ok) return page;
     events.push(...page.data);
-    if (page.data.length < 500) return { ok: true, data: events };
+    // The API sets the page size; an empty page means every stored event has been read.
+    if (page.data.length === 0) return { ok: true, data: events };
     after = page.data.at(-1)!.sequence;
   }
 }

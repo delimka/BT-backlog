@@ -5,7 +5,7 @@ import { apiBaseUrl, listWebSettings, WEB_SETTING_KEYS, WEB_SETTINGS, WebConfigE
 
 describe('web settings', () => {
   it('uses the defaults and names where each value came from', () => {
-    expect(webSettings({})).toEqual({ apiPort: 3001, apiTimeoutMs: 5000, healthTimeoutMs: 2000, streamConnectTimeoutMs: 5000, streamLifetimeMs: 65000 });
+    expect(webSettings({})).toEqual({ apiPort: 3001, apiTimeoutMs: 5000, healthTimeoutMs: 2000, streamConnectTimeoutMs: 5000, streamLifetimeMs: 65000, recentDecisions: 20 });
     const views = listWebSettings({ BT_WEB_API_TIMEOUT_MS: ' 8000 ' });
     expect(views.find((view) => view.key === 'apiTimeoutMs')).toMatchObject({ value: 8000, default: 5000, source: 'environment', env: 'BT_WEB_API_TIMEOUT_MS' });
     expect(views.find((view) => view.key === 'apiPort')).toMatchObject({ value: 3001, source: 'default' });

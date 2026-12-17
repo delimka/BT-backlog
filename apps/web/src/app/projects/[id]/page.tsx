@@ -130,7 +130,7 @@ export default async function ProjectPage({ params, searchParams }: ProjectPageP
         <ProjectForm
           action={updateProjectAction.bind(null, id)}
           formId="edit-project"
-          initial={{ name: project.data.name, repositoryPath: project.data.repositoryPath }}
+          initial={{ name: project.data.name, repositoryPath: project.data.repositoryPath, workspacePath: project.data.workspacePath ?? '' }}
           submitLabel="Save project"
         />
         {project.data.cancelledAt === null ? (

@@ -36,7 +36,9 @@ pnpm db:migrate             # creates the tables
 ```
 
 `POSTGRES_PORT` defaults to 5433 so it does not clash with a locally installed PostgreSQL on 5432. `API_PORT`
-defaults to 3001. The web app runs on port 3000.
+defaults to 3001. The web app runs on Next.js's `PORT`, 3000 by default. Every setting, its default and when a
+change applies is in `docs/settings.md`; the Settings page shows them all and changes the ones that apply while the
+app runs.
 
 ## Run it
 
@@ -56,9 +58,9 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 
 | Endpoint | What it does |
 |---|---|
-| `POST /projects` | create a project: `name`, `repositoryPath` |
+| `POST /projects` | create a project: `name`, `repositoryPath`, optional `workspacePath` (the folder runs run in; empty uses `repositoryPath`) |
 | `GET /projects`, `GET /projects/:id` | list projects by name, read one |
-| `PATCH /projects/:id` | change `name` or `repositoryPath` |
+| `PATCH /projects/:id` | change `name`, `repositoryPath` or `workspacePath` |
 | `POST /projects/:id/cancel` | mark the project cancelled (`cancelledAt`) |
 | `POST /tasks` | create a task at the end of its project: `projectId`, `title`, `role`, optional `description`, `acceptanceCriteria`, `priority`, `status` |
 | `GET /tasks?projectId=&status=&role=` | list tasks, each filter optional, in project and position order |
@@ -70,7 +72,9 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `GET /tasks/:id/runs` | the task's runs, newest first |
 | `GET /projects/:id/runs` | the project's runs, newest first, including runs started outside the app and runs not linked to a task |
 | `GET /runs/:id` | one run: status, current provider, final message, commits, failure reason |
-| `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, up to 500 |
+| `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, one page (`BT_EVENTS_PAGE_SIZE`); read until a page is empty |
+| `GET /settings` | every setting: value, default, unit, range, source (`default`, `environment` or `database`), variable, last change; secrets only say whether they are set |
+| `PATCH /settings` | `{"values": {"pollIntervalMs": 1000}}` saves run-time settings, `null` goes back to the start value; 400 names an invalid or start-only setting and saves nothing |
 | `POST /tasks/:id/approvals` | request an approval: `request`, optional `evidence`, `statusOnApprove` (default `todo`); sets the task to `waiting_for_approval`; 409 while one is pending |
 | `GET /approvals?taskId=&pending=true\|false` | requests with their task and project; pending oldest first, then decided newest first |
 | `GET /approvals/:id` | read one request |
@@ -87,10 +91,16 @@ curl -s -X POST http://127.0.0.1:3001/projects -H 'content-type: application/jso
 ## Agent runs
 
 The API starts a task through the agent runtime (a separate repository) and stores its events as they are
-written. Set `BT_RUNTIME_ENTRY` in `.env` to the runtime's `src/run-task.ts`; optionally `BT_AGENT_PROFILE` (an
-agent config passed as `--profile`) and `BT_RUN_TIMEOUT_SECONDS`. Each project repository needs the runtime's
-setup once (`node <runtime>/src/run-task.ts --init` in it), which ignores `docs/HANDOFF.md` and
-`docs/.agent-runs/`. The API writes the task file and the runtime's log under `docs/.agent-runs/backlog/`.
+written. Set `BT_RUNTIME_ENTRY` in `.env` to the runtime's `src/run-task.ts`. The agent profile, the usage
+threshold and the time limit per attempt are run-time settings (Settings page; start values `BT_AGENT_PROFILE`,
+`BT_QUOTA_THRESHOLD_PERCENT`, `BT_RUN_TIMEOUT_SECONDS`). A run runs in its project's run workspace: `workspacePath`,
+or the repository path when it is empty. For a studio product that is the studio folder above `products/`, which
+the import sets. The workspace needs the runtime's setup once (`node <runtime>/src/run-task.ts --init` in it),
+which ignores `docs/HANDOFF.md` and `docs/.agent-runs/`. The API writes the task file and the runtime's log under
+`docs/.agent-runs/backlog/`.
+
+Every run gets the app's usage threshold: as `--quota-threshold`, or, with an agent profile, in a copy of the profile
+written to the run's folder (the runtime refuses both at once). The run page shows the threshold the run used.
 
 The runtime runs hidden and detached, so it keeps going when the API stops; on its next start the API continues
 reading the run's events from where it stopped.
@@ -98,34 +108,25 @@ reading the run's events from where it stopped.
 ### Runs started outside the app
 
 Runs started from the command line (`start-task.ps1` or the runtime directly) appear in the app too. The API
-reads each project's `docs/.agent-runs/` at start and then every few seconds, a bounded number of folders per
-pass, and registers each folder whose first event is `run.started`. The run is linked to the imported task whose
-file `run.started.task` names, within a project whose repository path is `run.started.workspace` (case and slash
-direction do not matter); without a match it is listed under the project only. Its run page streams like an app
+reads each run workspace's `docs/.agent-runs/` at start and then every few seconds, a bounded number of new folders
+per pass (registered folders do not count), and registers each folder whose first event is `run.started`. Before a
+run start it reads the newest unread folders of that workspace, so it sees an external run of the task that is
+still working. The run is linked to the imported task whose file `run.started.task` names, within a project whose
+run workspace is `run.started.workspace` (case and slash direction do not matter); without a match it is listed
+under the project only. Its run page streams like an app
 run and says it was started outside the app. Such a run counts as running while the workspace's `runner.lock`
 names a live process taken no later than the run started, or while new events arrive; otherwise it is shown as
-ended without a final event, with the time of its last event. The API only reads these folders: it never writes
-to them and never stops or signals the process. A folder without a valid `run.started` is skipped with one
-warning in the API log.
+ended without a final event, with the time of its last event; if new events arrive later, it is followed again.
+The API only reads these folders: it never writes to them and never stops or signals the process. A folder
+without a valid `run.started` is skipped with one warning in the API log and read again after `BT_FOLDER_RETRY_MS`.
 
-### Run settings
+### Settings
 
-Defaults live in `apps/api/src/runs/run-settings.ts`; a row in the `run_settings` table overrides them and takes
-effect at the next worker pass. The settings page is task 012.
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `pollIntervalMs` | 500 | how often running runs' event files are read |
-| `scanIntervalMs` | 5000 | how often run folders are scanned for runs started outside the app |
-| `scanBatchSize` | 20 | folders read per runs folder per scan |
-| `eventChunksPerPoll` | 4 | event-file chunks read per run per poll |
-| `externalIdleMs` | 15000 | how long an external run without a live runner lock counts as running after its last write |
-| `launchGraceMs` | 60000 | how long an app run may stay without a process id before it counts as abandoned |
-| `maxReadBytes` | 1048576 | largest event-file chunk read at once |
-| `logReadBytes`, `logLineLimit` | 65536, 500 | how much of the runtime log is read for a failure reason, and its length |
-| `runsFolder`, `eventsFile`, `lockFile` | `docs/.agent-runs`, `events.jsonl`, `runner.lock` | the runtime's file layout |
-| `handoffFile`, `backlogFolder`, `taskFile`, `logFile` | `docs/HANDOFF.md`, `backlog`, `task.md`, `runtime.log` | where app runs keep their files |
-| `defaultProfileName` | `runtime default` | profile name recorded when no profile is given |
+All tunable values are listed in `docs/settings.md` with their defaults, units and the variable that sets them.
+Values that apply while the app runs (polling and scan intervals, batch sizes, the live view, the run files, the
+agent profile, the usage threshold and the time limit per attempt) are changed on the Settings page; the change is
+stored with who made it and when, and applies at the next use without a restart. The others are read at start
+from `.env`; the page shows them read-only with their variable. Secrets are never shown.
 
 ## Import the studio's task files
 
@@ -134,7 +135,8 @@ pnpm import:tasks "C:/path/to/BT-labs"             # or --database other_db
 ```
 
 Every `tasks/*.md` file under the folder becomes a task; each `products/<product>/` folder becomes a project of that
-name. Title, role, status, priority, description (every section except the two below), acceptance criteria
+name. Its run workspace is the nearest folder above the product that holds `docs/HANDOFF.md` or `docs/.agent-runs/`
+(the studio root), else the import folder; a project imported before it had one gets it on the next import. Title, role, status, priority, description (every section except the two below), acceptance criteria
 (checkboxes kept as written) and the `## Handoff` list are mapped from the file. The command prints how many files
 were found, created, skipped and failed, with every value it had to map (table in `docs/decisions.md`). A file
 already imported is skipped, so running it again creates nothing and keeps edits made in the app. A file that

@@ -18,7 +18,7 @@ class Source {
 const RUN: Run = {
   id: '7', taskId: '4', projectId: '2', origin: 'app', externalRunId: null, providerOrder: ['claude', 'codex'],
   permissionProfile: 'runtime default', permissions: null, lastEventAt: null, startProvider: 'claude', provider: 'claude', status: 'running',
-  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [],
+  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [], quotaThreshold: 85,
 };
 function event(sequence: number, type: string, payload: Record<string, unknown>): RunEvent {
   return { runId: '7', sequence, schemaVersion: 'bt-run-events/1', readable: true, type, payload, eventTime: RUN.startedAt };
@@ -29,7 +29,7 @@ it('loads a finished run from stored events without opening a stream and shows r
   vi.stubGlobal('EventSource', Source);
   render(<RunView initialRun={{ ...RUN, provider: 'codex', status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', finalMessage: 'Ready to review', commits: ['abc123 Add view'] }} initialEvents={[
     event(1, 'provider.switched', { from: 'claude', to: 'codex', reason: 'quota_threshold', detail: 'seven_day 88% used (threshold 85%)' }),
-  ]} />);
+  ]} retryMs={1000} />);
   expect(screen.getByText('Succeeded')).toBeDefined();
   expect(screen.getByText('Ready to review')).toBeDefined();
   expect(screen.getByText('abc123 Add view')).toBeDefined();
@@ -41,21 +41,21 @@ it('loads a finished run from stored events without opening a stream and shows r
 it('shows the warnings the task file gave', () => {
   vi.stubGlobal('EventSource', Source);
   const warning = "The task file's handoff is malformed (no \"## Handoff\" section); the handoff was not stored and the previous one is kept.";
-  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', warnings: [warning] }} initialEvents={[]} />);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', warnings: [warning] }} initialEvents={[]} retryMs={1000} />);
   const section = screen.getByRole('region', { name: 'Warnings' });
   expect(within(section).getByText(warning)).toBeDefined();
 });
 
 it('shows no warnings section when there are none', () => {
   vi.stubGlobal('EventSource', Source);
-  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z' }} initialEvents={[]} />);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z' }} initialEvents={[]} retryMs={1000} />);
   expect(screen.queryByRole('region', { name: 'Warnings' })).toBeNull();
 });
 
 it('updates the step and provider, deduplicates replayed events, and closes on the final stored state', () => {
   vi.stubGlobal('EventSource', Source);
   const first = event(1, 'progress', { provider: 'claude', text: 'Read files' });
-  render(<RunView initialRun={RUN} initialEvents={[first]} />);
+  render(<RunView initialRun={RUN} initialEvents={[first]} retryMs={1000} />);
   const source = Source.instances[0]!;
   expect(source.url).toBe('/runs/7/events/stream?after=1');
   act(() => {
@@ -76,7 +76,7 @@ it('ticks elapsed time while running and releases the subscription on unmount', 
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-15T10:00:05Z'));
   vi.stubGlobal('EventSource', Source);
-  const view = render(<RunView initialRun={RUN} initialEvents={[]} />);
+  const view = render(<RunView initialRun={RUN} initialEvents={[]} retryMs={1000} />);
   act(() => Source.instances[0]!.onopen?.());
   expect(screen.getByText('5s')).toBeDefined();
   await act(() => vi.advanceTimersByTime(2000));
@@ -91,7 +91,7 @@ it('ticks elapsed time while running and releases the subscription on unmount', 
 it('retries a closed HTTP stream from its latest sequence and cancels that retry on unmount', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('EventSource', Source);
-  const view = render(<RunView initialRun={RUN} initialEvents={[]} />);
+  const view = render(<RunView initialRun={RUN} initialEvents={[]} retryMs={1000} />);
   const source = Source.instances[0]!;
   act(() => {
     source.emit('run-event', event(2, 'progress', { provider: 'claude', text: 'Read files' }));
@@ -108,9 +108,9 @@ it('retries a closed HTTP stream from its latest sequence and cancels that retry
 it('states that an external run was started outside the app, with its folder, last event and permissions', () => {
   vi.stubGlobal('EventSource', Source);
   render(<RunView initialRun={{ ...RUN, origin: 'external', externalRunId: '011-external-runs-2', taskId: null, status: 'failed',
-    finishedAt: '2026-12-15T10:05:00Z', lastEventAt: '2026-12-15T10:01:00Z', providerOrder: ['codex', 'claude'], permissionProfile: 'backlog-developer',
+    finishedAt: '2026-12-15T10:05:00Z', lastEventAt: '2026-12-15T10:01:00Z', providerOrder: ['codex', 'claude'], permissionProfile: 'backlog-developer', quotaThreshold: null,
     permissions: { network: 'closed', writeDirs: ['C:/repo'] },
-    failureReason: 'The external run ended without a final event. The last event time is shown above.' }} initialEvents={[]} />);
+    failureReason: 'The external run ended without a final event. The last event time is shown above.' }} initialEvents={[]} retryMs={1000} />);
   expect(screen.getByText(/Started outside the app/)).toBeDefined();
   expect(screen.getByText('011-external-runs-2')).toBeDefined();
   expect(screen.getByText(/not linked to a task/)).toBeDefined();
@@ -119,11 +119,19 @@ it('states that an external run was started outside the app, with its folder, la
   expect(screen.getByText('backlog-developer')).toBeDefined();
   expect(screen.getByText('C:/repo')).toBeDefined();
   expect(screen.getByText(/ended without a final event/)).toBeDefined();
+  expect(screen.getByText('Set by the run\'s own profile or command line')).toBeDefined();
+});
+
+it('shows the usage threshold an app run was started with', () => {
+  vi.stubGlobal('EventSource', Source);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', quotaThreshold: 70 }} initialEvents={[]} retryMs={1000} />);
+  expect(screen.getByText('Usage threshold')).toBeDefined();
+  expect(screen.getByText('70%')).toBeDefined();
 });
 
 it('does not show the external notice or last event for a run the app started', () => {
   vi.stubGlobal('EventSource', Source);
-  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', lastEventAt: '2026-12-15T10:00:10Z' }} initialEvents={[]} />);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', lastEventAt: '2026-12-15T10:00:10Z' }} initialEvents={[]} retryMs={1000} />);
   expect(screen.queryByText(/Started outside the app/)).toBeNull();
   expect(screen.queryByText('Last event')).toBeNull();
 });

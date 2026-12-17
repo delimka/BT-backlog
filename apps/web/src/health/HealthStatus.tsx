@@ -15,7 +15,7 @@ function describe(health: ApiHealth): { summary: string; detail: string } {
     case 'misconfigured':
       return {
         summary: 'Configuration error',
-        detail: 'API_PORT in the .env file must be a port number between 1 and 65535.',
+        detail: `${health.message}. Fix it in the .env file (docs/settings.md lists every setting) and restart the web app.`,
       };
     case 'unreachable':
       return { summary: 'API not reachable', detail: UNREACHABLE_DETAIL[health.reason] };

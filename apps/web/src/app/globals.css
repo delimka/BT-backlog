@@ -690,3 +690,34 @@ button:disabled {
     display: none;
   }
 }
+
+/* Settings */
+.setting {
+  padding-block: var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.setting-meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.settings-table {
+  width: 100%;
+  max-width: 60rem;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+}
+
+.settings-table th,
+.settings-table td {
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.settings-table tbody th {
+  font-weight: 400;
+}

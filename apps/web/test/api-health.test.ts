@@ -74,6 +74,6 @@ describe('fetchApiHealth', () => {
 
 describe('checkApiHealth', () => {
   it('reports a wrong setting as misconfigured instead of failing the page', async () => {
-    expect(await checkApiHealth({ BT_WEB_HEALTH_TIMEOUT_MS: '5' }, vi.fn<typeof fetch>())).toEqual({ state: 'misconfigured' });
+    expect(await checkApiHealth({ BT_WEB_HEALTH_TIMEOUT_MS: '5' }, vi.fn<typeof fetch>())).toEqual({ state: 'misconfigured', message: 'BT_WEB_HEALTH_TIMEOUT_MS must be a whole number from 100 to 60000 (ms)' });
   });
 });

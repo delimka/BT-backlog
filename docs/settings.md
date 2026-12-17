@@ -81,6 +81,7 @@ The web app reads these on the server at start (`next dev` or `next start`); res
 | `BT_WEB_HEALTH_TIMEOUT_MS` | Time the API health check may take | ms, 100-60000 | home page | restart | `2000` |
 | `BT_WEB_STREAM_CONNECT_TIMEOUT_MS` | Time to open the live view stream | ms, 100-60000 | live view proxy | restart | `5000` |
 | `BT_WEB_STREAM_LIFETIME_MS` | Longest live view proxy connection | ms, 1000-3600000 | live view proxy | restart | `65000` |
+| `BT_WEB_RECENT_DECISIONS` | Decided approvals shown on the approvals page | requests, 1-1000 | approvals page | restart | `20` |
 
 The web app's own port is Next.js's `PORT` variable (Next.js default 3000), set in the shell that starts
 `pnpm dev:web`. Keep `BT_WEB_STREAM_LIFETIME_MS` above the API's `BT_STREAM_LIFETIME_MS`, so the API ends a
@@ -116,5 +117,7 @@ These values are fixed on purpose and are not read from the configuration:
 - **Docker Compose** (`docker-compose.yml`) is its own configuration file; its database port comes from
   `POSTGRES_PORT`.
 
-A test (`apps/api/test/settings/no-literals.test.ts`) checks that no source file outside the three configuration
-modules reads `process.env`, names a setting's variable or repeats a setting's default path or file name.
+A test (`scripts/test/settings-literals.test.ts`, part of `pnpm check`) reads every source file outside the three
+configuration modules and fails when one reads an environment variable (`process.env.X`), names a setting's
+variable, or repeats a setting's default path, file name or number (100 and above; 1000 counts as the unit
+"milliseconds per second").

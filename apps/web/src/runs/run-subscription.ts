@@ -10,7 +10,8 @@ interface RunUpdates {
 const RECONNECTING = 'Reconnecting; stored events will resume automatically';
 
 /** Native reconnection uses Last-Event-ID. A fatal HTTP answer needs a fresh source with the same cursor. */
-export function subscribeToRun(runId: string, after: number, updates: RunUpdates): () => void {
+/** `retryMs`: the live view reconnect delay setting, also sent by the API as the stream's `retry`. */
+export function subscribeToRun(runId: string, after: number, retryMs: number, updates: RunUpdates): () => void {
   let cursor = after;
   let source: EventSource;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -31,7 +32,7 @@ export function subscribeToRun(runId: string, after: number, updates: RunUpdates
       updates.connection(RECONNECTING);
       if (source.readyState === EventSource.CLOSED) {
         source.close();
-        retry = setTimeout(connect, 1000);
+        retry = setTimeout(connect, retryMs);
       }
     };
     source.addEventListener('stream-error', () => updates.connection(RECONNECTING));

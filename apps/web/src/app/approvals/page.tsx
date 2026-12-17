@@ -2,15 +2,15 @@ import type { Metadata } from 'next';
 import { api } from '../../api/backlog-api';
 import { ApprovalCard } from '../../backlog/ApprovalCard';
 import { LoadError } from '../../backlog/LoadError';
+import { webSettings } from '../../config';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: 'Approvals' };
 
-/** Decided requests shown below the pending ones; older decisions stay on their task's page. */
-const RECENT_DECISIONS = 20;
-
 export default async function ApprovalsPage() {
+  // Decided requests shown below the pending ones; older decisions stay on their task's page.
+  const recent = webSettings().recentDecisions;
   const [pending, decided] = await Promise.all([api.listApprovals({ pending: true }), api.listApprovals({ pending: false })]);
   return (
     <>
@@ -32,7 +32,7 @@ export default async function ApprovalsPage() {
         ) : decided.data.length === 0 ? (
           <p className="empty">No decisions yet.</p>
         ) : (
-          decided.data.slice(0, RECENT_DECISIONS).map((approval) => <ApprovalCard key={approval.id} approval={approval} />)
+          decided.data.slice(0, recent).map((approval) => <ApprovalCard key={approval.id} approval={approval} />)
         )}
       </section>
     </>

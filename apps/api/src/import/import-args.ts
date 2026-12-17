@@ -1,9 +1,12 @@
+import { SETTINGS } from '../config';
+
 export const USAGE = `Usage: pnpm import:tasks <root> [--database <name>]
 
   <root>    folder to search for tasks/*.md files, for example the BT Labs repository
-            (each products/<product>/ folder becomes a project)
+            (each products/<product>/ folder becomes a project; the nearest folder above it with the
+            shared handoff or the runs folder becomes the project's run workspace)
 
-Files already imported are skipped; the source files are never changed. The database defaults to POSTGRES_DB.`;
+Files already imported are skipped; the source files are never changed. The database defaults to ${SETTINGS.databaseName.env}.`;
 
 const DATABASE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 

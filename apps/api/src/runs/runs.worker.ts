@@ -13,7 +13,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:f
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Kysely } from 'kysely';
-import { RUNTIME_OUT_OF_USAGE_EXIT, runSettingsOf, type RunSettings } from '../config';
+import { RUNTIME_OUT_OF_USAGE_EXIT, runSettingsOf, SETTINGS, type RunSettings } from '../config';
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
@@ -122,7 +122,7 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     await this.followExternal(task, repository, settings);
     const runtimeEntry = this.runs.runtimeEntry;
     if (runtimeEntry === null) {
-      throw new ServiceUnavailableException('Runs are not set up: set BT_RUNTIME_ENTRY to the runtime\'s src/run-task.ts');
+      throw new ServiceUnavailableException(`Runs are not set up: set ${SETTINGS.runtimeEntry.env} to the runtime's src/run-task.ts`);
     }
     if (!existsSync(join(repository, settings.handoffFile))) {
       throw new ConflictException(

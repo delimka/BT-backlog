@@ -3,7 +3,7 @@
 // Default database: POSTGRES_DB. A database that already holds tables is refused.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadRootEnv, readDbEnv, restoreDatabase } from './lib/db.ts';
+import { loadRootEnv, readDbEnv, restoreDatabase, scriptSettings } from './lib/db.ts';
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -15,6 +15,7 @@ async function main(): Promise<void> {
     throw new Error('Pass the dump file: pnpm db:restore <file> [--database <name>]');
   }
   loadRootEnv();
+  scriptSettings(); // An invalid setting stops the restore before it starts.
   const env = readDbEnv(process.env);
   const target = { user: env.user, database: values.database ?? env.database };
   const file = resolve(fileArg);

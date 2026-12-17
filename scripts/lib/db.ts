@@ -1,23 +1,11 @@
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname } from 'node:path';
+import { readDbEnv as readDbVariables, REPO_ROOT, scriptSettings, type DbTarget } from './config.ts';
 
-/** Repository root: this file lives in `scripts/lib/`. */
-export const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
-
-/** Upper bound for one dump or restore. A local backlog database is small; a hung Docker call must not block forever. */
-export const DB_COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
-/** Upper bound for a single short query (existence and emptiness checks). */
-const QUERY_TIMEOUT_MS = 30 * 1000;
+export { loadRootEnv, REPO_ROOT, scriptSettings, type DbTarget } from './config.ts';
 
 const DATABASE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
-
-export interface DbTarget {
-  /** Database role inside the container (POSTGRES_USER). */
-  user: string;
-  /** Database name. Lowercase letters, digits and underscores only. */
-  database: string;
-}
 
 export class DbScriptError extends Error {
   override name = 'DbScriptError';
@@ -31,24 +19,16 @@ export function assertDatabaseName(name: string): void {
   }
 }
 
-/** Loads the repository root `.env` when present. Variables already set in the environment win. */
-export function loadRootEnv(): void {
-  const envFile = join(REPO_ROOT, '.env');
-  if (existsSync(envFile)) {
-    process.loadEnvFile(envFile);
-  }
-}
-
-/** Reads POSTGRES_USER and POSTGRES_DB. Error messages name missing variables, never their values. */
+/** Reads POSTGRES_USER and POSTGRES_DB and checks the database name. Messages name variables, never values. */
 export function readDbEnv(env: NodeJS.ProcessEnv): DbTarget {
-  const user = env.POSTGRES_USER?.trim() ?? '';
-  const database = env.POSTGRES_DB?.trim() ?? '';
-  const missing = [user === '' ? 'POSTGRES_USER' : '', database === '' ? 'POSTGRES_DB' : ''].filter(Boolean);
-  if (missing.length > 0) {
-    throw new DbScriptError(`Missing environment variables: ${missing.join(', ')} (see .env.example)`);
+  let target: DbTarget;
+  try {
+    target = readDbVariables(env);
+  } catch (error) {
+    throw new DbScriptError(error instanceof Error ? error.message : String(error));
   }
-  assertDatabaseName(database);
-  return { user, database };
+  assertDatabaseName(target.database);
+  return target;
 }
 
 interface RunOptions {
@@ -64,7 +44,7 @@ interface RunOptions {
  * Returns standard output when it is not redirected to a file.
  */
 function composeExec(command: string[], options: RunOptions): Promise<string> {
-  const args = ['compose', 'exec', '-T', 'db', ...command];
+  const args = ['compose', 'exec', '-T', scriptSettings().databaseService, ...command];
   const stdinFd = options.stdinFile === undefined ? 'ignore' : openSync(options.stdinFile, 'r');
   const stdoutFd = options.stdoutFile === undefined ? 'pipe' : openSync(options.stdoutFile, 'w');
   const closeFds = () => {
@@ -112,7 +92,7 @@ export async function query(target: DbTarget, sql: string): Promise<string> {
   assertDatabaseName(target.database);
   const output = await composeExec(
     ['psql', '-U', target.user, '-d', target.database, '-v', 'ON_ERROR_STOP=1', '-tAc', sql],
-    { timeoutMs: QUERY_TIMEOUT_MS },
+    { timeoutMs: scriptSettings().queryTimeoutMs },
   );
   return output.trim();
 }
@@ -140,7 +120,7 @@ export async function backupDatabase(target: DbTarget, file: string): Promise<vo
   try {
     await composeExec(
       ['pg_dump', '-U', target.user, '-d', target.database, '--no-owner', '--no-privileges', '--encoding=UTF8'],
-      { stdoutFile: partial, timeoutMs: DB_COMMAND_TIMEOUT_MS },
+      { stdoutFile: partial, timeoutMs: scriptSettings().commandTimeoutMs },
     );
     renameSync(partial, file);
   } catch (error) {
@@ -172,7 +152,7 @@ export async function restoreDatabase(target: DbTarget, file: string): Promise<{
   }
   await composeExec(
     ['psql', '-U', target.user, '-d', target.database, '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-q'],
-    { stdinFile: file, timeoutMs: DB_COMMAND_TIMEOUT_MS },
+    { stdinFile: file, timeoutMs: scriptSettings().commandTimeoutMs },
   );
   return { created: !exists };
 }

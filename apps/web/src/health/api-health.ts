@@ -4,7 +4,7 @@ import { apiBaseUrl, WebConfigError, webSettings, type WebEnv } from '../config'
 export type ApiHealth =
   | { state: 'ok' }
   | { state: 'database_down' }
-  | { state: 'misconfigured' }
+  | { state: 'misconfigured'; message: string }
   | { state: 'unreachable'; reason: 'timeout' | 'no_response' | 'unexpected_response' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,7 +58,7 @@ export async function checkApiHealth(env?: WebEnv, fetchImpl: typeof fetch = fet
     timeoutMs = webSettings(env).healthTimeoutMs;
   } catch (error) {
     if (error instanceof WebConfigError) {
-      return { state: 'misconfigured' };
+      return { state: 'misconfigured', message: error.message };
     }
     throw error;
   }

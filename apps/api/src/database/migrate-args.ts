@@ -1,3 +1,4 @@
+import { SETTINGS } from '../config';
 import { migrateDown, migrateToLatest, rebuild } from './migrator';
 
 export const USAGE = `Usage: pnpm db:migrate [latest | down | rebuild --confirm] [--database <name>]
@@ -6,7 +7,7 @@ export const USAGE = `Usage: pnpm db:migrate [latest | down | rebuild --confirm]
   down      roll back the most recent migration
   rebuild   roll back every migration and apply them again; deletes all data, needs --confirm
 
-The database defaults to POSTGRES_DB from .env.`;
+The database defaults to ${SETTINGS.databaseName.env} from .env.`;
 
 const DATABASE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 export const COMMANDS = { latest: migrateToLatest, down: migrateDown, rebuild } as const;
