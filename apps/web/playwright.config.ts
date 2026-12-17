@@ -9,7 +9,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm exec next dev --hostname 127.0.0.1 --port 3100',
     url: 'http://127.0.0.1:3100',
-    env: { NEXT_TELEMETRY_DISABLED: '1', API_PORT: '3101' },
+    env: { NEXT_TELEMETRY_DISABLED: '1', BT_CONFIG_FILE: 'apps/web/test/e2e/e2e.config.json' },
     reuseExistingServer: false,
     timeout: 120_000,
   },

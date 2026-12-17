@@ -7,18 +7,20 @@ import { createProject } from '../../src/projects/projects.repository';
 import { DEFAULT_RUN_SETTINGS } from '../../src/config';
 import { ExternalRunsScanner } from '../../src/runs/external-runs';
 import { getRun, listRunEvents } from '../../src/runs/runs.repository';
-import { saveSettings } from '../../src/settings/settings.repository';
 import { RunsWorker } from '../../src/runs/runs.worker';
 import { createTask } from '../../src/tasks/tasks.repository';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
-import { testSettings } from '../support/test-settings';
+import { createTestConfigFile, testSettings, type TestConfigFile } from '../support/test-settings';
 
 let db: TestDatabase;
 let workspace: string;
 let projectId: string;
+let config: TestConfigFile;
+/** Edits the configuration file's `api` section by hand; the next worker poll reads it. */
+const setFile = (values: Record<string, unknown>) => config.write({ api: values });
 const line = (seq: number, type: string, fields: Record<string, unknown> = {}) =>
   JSON.stringify({ schema: 'bt-run-events/1', seq, type, time: '2026-12-01T10:00:00Z', ...fields }) + '\n';
-const worker = () => new RunsWorker(db.db, { runtimeEntry: null }, testSettings(db.db));
+const worker = () => new RunsWorker(db.db, { runtimeEntry: null }, testSettings(db.db, config.path));
 function folder(id: string, task = 'products/alpha/tasks/011-example.md') {
   const directory = join(workspace, 'docs/.agent-runs', id);
   mkdirSync(directory, { recursive: true });
@@ -31,9 +33,10 @@ beforeAll(async () => {
   db = await createTestDatabase(await requireTestDatabase(__dirname));
   await migrateToLatest(db.db);
   workspace = mkdtempSync(join(tmpdir(), 'backlog-external-'));
+  config = createTestConfigFile();
   projectId = (await createProject(db.db, { name: 'External', repositoryPath: workspace })).id;
 });
-afterAll(async () => { await db?.drop(); rmSync(workspace, { recursive: true, force: true }); });
+afterAll(async () => { await db?.drop(); rmSync(workspace, { recursive: true, force: true }); config?.remove(); });
 
 it('discovers and links a CLI run, keeps metadata and its folder id, resumes without gaps and never writes to the folder', async () => {
   const task = await createTask(db.db, { projectId, title: 'Imported', department: 'product-engineering', role: 'developer' });
@@ -113,7 +116,7 @@ it('warns once about an invalid folder, retries a folder without a complete line
     write('bad', line(1, 'progress', { text: 'no start' }));
     write('partial', started('x.md').slice(0, 20));
     for (let index = 0; index < 4; index += 1) write(`old-${index}`, started('products/beta/tasks/404-none.md'));
-    await saveSettings(db.db, { values: { scanBatchSize: 3 } });
+    setFile({ scanBatchSize: 3 });
     const warnings: string[] = [];
     const following = worker();
     vi.spyOn((following as unknown as { logger: { warn(message: string): void } }).logger, 'warn').mockImplementation((message) => { warnings.push(message); });
@@ -140,7 +143,7 @@ it('warns once about an invalid folder, retries a folder without a complete line
     }
     expect((await registered()).map((row) => row.externalRunId)).toContain('partial');
   } finally {
-    await saveSettings(db.db, { values: { scanBatchSize: 20 } });
+    setFile({ scanBatchSize: 20 });
     rmSync(shared, { recursive: true, force: true });
   }
 });
@@ -166,7 +169,7 @@ it('counts only new folders against the batch size, so a new run is found in the
   const { root, runs, projectId: id } = await separateWorkspace('batch');
   try {
     for (let index = 0; index < 9; index += 1) writeRun(runs, `known-${index}`, startedIn(root));
-    await saveSettings(db.db, { values: { scanBatchSize: 3 } });
+    setFile({ scanBatchSize: 3 });
     const following = worker();
     let now = Date.now();
     const pass = async () => {
@@ -180,7 +183,7 @@ it('counts only new folders against the batch size, so a new run is found in the
     await pass();
     expect(await externalIds(id)).toContain('new-run');
   } finally {
-    await saveSettings(db.db, { values: { scanBatchSize: null } });
+    setFile({});
     rmSync(root, { recursive: true, force: true });
   }
 });

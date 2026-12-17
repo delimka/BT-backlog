@@ -30,15 +30,16 @@ Do not expose any of these ports to a network.
 
 ```sh
 cp .env.example .env        # then fill in POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB
+cp backlog.config.example.json backlog.config.json   # every other setting, at its default
 docker compose up -d --wait db
 pnpm install --frozen-lockfile
 pnpm db:migrate             # creates the tables
 ```
 
-`POSTGRES_PORT` defaults to 5433 so it does not clash with a locally installed PostgreSQL on 5432. `API_PORT`
-defaults to 3001. The web app runs on Next.js's `PORT`, 3000 by default. Every setting, its default and when a
-change applies is in `docs/settings.md`; the Settings page shows them all and changes the ones that apply while the
-app runs.
+`POSTGRES_PORT` defaults to 5433 so it does not clash with a locally installed PostgreSQL on 5432. The API port
+(`api.apiPort` in `backlog.config.json`) defaults to 3001. The web app runs on Next.js's `PORT`, 3000 by default.
+Every setting, its default and when a change applies is in `docs/settings.md`; the Settings page shows them all and
+changes the ones that apply while the app runs.
 
 ## Run it
 
@@ -72,9 +73,9 @@ returns `200 {"status":"ok","database":"up"}`, or `503` when the database cannot
 | `GET /tasks/:id/runs` | the task's runs, newest first |
 | `GET /projects/:id/runs` | the project's runs, newest first, including runs started outside the app and runs not linked to a task |
 | `GET /runs/:id` | one run: status, current provider, final message, commits, failure reason |
-| `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, one page (`BT_EVENTS_PAGE_SIZE`); read until a page is empty |
-| `GET /settings` | every setting: value, default, unit, range, source (`default`, `environment` or `database`), variable, last change; secrets only say whether they are set |
-| `PATCH /settings` | `{"values": {"pollIntervalMs": 1000}}` saves run-time settings, `null` goes back to the start value; 400 names an invalid or start-only setting and saves nothing |
+| `GET /runs/:id/events?after=N` | the run's stored events after sequence `N`, oldest first, one page (`api.eventsPageSize`); read until a page is empty |
+| `GET /settings` | the configuration file (path, whether it exists, its problem while invalid) and every setting: value, default, unit, range, source (`default`, `file` or `environment`), where to change it, last change; secrets only say whether they are set |
+| `PATCH /settings` | `{"values": {"pollIntervalMs": 1000}}` saves run-time settings into the configuration file, `null` goes back to the default; 400 names an invalid or start-only setting and 409 means the file itself is invalid; nothing is saved then |
 | `POST /tasks/:id/approvals` | request an approval: `request`, optional `evidence`, `statusOnApprove` (default `todo`); sets the task to `waiting_for_approval`; 409 while one is pending |
 | `GET /approvals?taskId=&pending=true\|false` | requests with their task and project; pending oldest first, then decided newest first |
 | `GET /approvals/:id` | read one request |
@@ -91,16 +92,18 @@ curl -s -X POST http://127.0.0.1:3001/projects -H 'content-type: application/jso
 ## Agent runs
 
 The API starts a task through the agent runtime (a separate repository) and stores its events as they are
-written. Set `BT_RUNTIME_ENTRY` in `.env` to the runtime's `src/run-task.ts`. The agent profile, the usage
-threshold and the time limit per attempt are run-time settings (Settings page; start values `BT_AGENT_PROFILE`,
-`BT_QUOTA_THRESHOLD_PERCENT`, `BT_RUN_TIMEOUT_SECONDS`). A run runs in its project's run workspace: `workspacePath`,
+written. Set `api.runtimeEntry` in `backlog.config.json` to the runtime's `src/run-task.ts`. The agent profile,
+the usage threshold and the time limit per attempt are run-time settings (Settings page, or `api.agentProfile`,
+`api.quotaThresholdPercent` and `api.runTimeoutSeconds` in the file). A run runs in its project's run workspace: `workspacePath`,
 or the repository path when it is empty. For a studio product that is the studio folder above `products/`, which
 the import sets. The workspace needs the runtime's setup once (`node <runtime>/src/run-task.ts --init` in it),
 which ignores `docs/HANDOFF.md` and `docs/.agent-runs/`. The API writes the task file and the runtime's log under
 `docs/.agent-runs/backlog/`.
 
-Every run gets the app's usage threshold: as `--quota-threshold`, or, with an agent profile, in a copy of the profile
-written to the run's folder (the runtime refuses both at once). The run page shows the threshold the run used.
+The usage threshold is not set by default, so the agent profile's own `quota_threshold` applies (or the runtime's
+default without a profile). When it is set, a run gets the app's threshold: as `--quota-threshold`, or, with an
+agent profile, in a copy of the profile written to the run's folder (the runtime refuses both at once). The run
+page shows the threshold the run used and who set it.
 
 The runtime runs hidden and detached, so it keeps going when the API stops; on its next start the API continues
 reading the run's events from where it stopped.
@@ -118,15 +121,18 @@ run and says it was started outside the app. Such a run counts as running while 
 names a live process taken no later than the run started, or while new events arrive; otherwise it is shown as
 ended without a final event, with the time of its last event; if new events arrive later, it is followed again.
 The API only reads these folders: it never writes to them and never stops or signals the process. A folder
-without a valid `run.started` is skipped with one warning in the API log and read again after `BT_FOLDER_RETRY_MS`.
+without a valid `run.started` is skipped with one warning in the API log and read again after `api.folderRetryMs`.
 
 ### Settings
 
-All tunable values are listed in `docs/settings.md` with their defaults, units and the variable that sets them.
+All settings are in one file, `backlog.config.json` at the repository root (Git ignores it);
+`backlog.config.example.json` lists every one with its default and meaning, and `docs/settings.md` says where each
+is used and when a change applies. Only the database values stay in `.env`, because Docker Compose reads them too.
 Values that apply while the app runs (polling and scan intervals, batch sizes, the live view, the run files, the
-agent profile, the usage threshold and the time limit per attempt) are changed on the Settings page; the change is
-stored with who made it and when, and applies at the next use without a restart. The others are read at start
-from `.env`; the page shows them read-only with their variable. Secrets are never shown.
+agent profile, the usage threshold and the time limit per attempt) can be changed on the Settings page or in the
+file by hand; either way the next use takes the new value without a restart, and a change made on the page is
+recorded with who made it and when. The others apply after a restart; the page shows them read-only with where to
+change them. Secrets are never shown.
 
 ## Import the studio's task files
 

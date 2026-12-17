@@ -12,8 +12,10 @@ export interface Run {
   /** Providers in the order the runtime tries them; empty for runs recorded before task 011. */
   providerOrder: string[];
   permissionProfile: string;
-  /** The usage threshold the app started the run with, in percent; null for runs started outside the app. */
+  /** The usage threshold the run used, in percent; null for runs started outside the app and the runtime's default. */
   quotaThreshold: number | null;
+  /** Who set it: the app's setting, the agent profile, or the runtime's default; null for external and older runs. */
+  quotaThresholdSource: 'app' | 'profile' | 'runtime' | null;
   permissions: Record<string, unknown> | null;
   lastEventAt: string | null;
   startProvider: Provider;

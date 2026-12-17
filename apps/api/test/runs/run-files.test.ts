@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { lastLine, parseEventLine, readEventLines } from '../../src/runs/run-events-file';
-import { newRunPaths, runtimeEnvironment, runtimeLaunch } from '../../src/runs/runtime-launch';
+import { newRunPaths, runThreshold, runtimeEnvironment, runtimeLaunch, thresholdFallback } from '../../src/runs/runtime-launch';
 
 const folder = mkdtempSync(join(tmpdir(), 'backlog run files '));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -67,6 +67,27 @@ describe('runtime launch', () => {
   });
 
   it('keeps the API\'s own variables out of the agent environment', () => {
-    expect(runtimeEnvironment({ HOME: 'h', POSTGRES_USER: 'u', API_PORT: '1', BT_RUNTIME_ENTRY: 'e', TEMP: 't' })).toEqual({ HOME: 'h', TEMP: 't' });
+    expect(runtimeEnvironment({ HOME: 'h', POSTGRES_USER: 'u', BT_CONFIG_FILE: 'c', bt_other: 'e', TEMP: 't' })).toEqual({ HOME: 'h', TEMP: 't' });
+  });
+
+  it('takes the threshold from the app when set, else from the agent profile, else leaves it to the runtime', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'backlog-threshold-'));
+    try {
+      const profile = join(folder, 'profile.json');
+      writeFileSync(profile, JSON.stringify({ quota_threshold: 0.955 }));
+      expect(runThreshold({ quotaThresholdPercent: 80, agentProfile: profile })).toEqual({ percent: 80, source: 'app' });
+      expect(runThreshold({ quotaThresholdPercent: null, agentProfile: profile })).toEqual({ percent: 95.5, source: 'profile' });
+      expect(runThreshold({ quotaThresholdPercent: null, agentProfile: null })).toEqual({ percent: null, source: 'runtime' });
+      writeFileSync(profile, JSON.stringify({ name: 'no threshold' }));
+      expect(runThreshold({ quotaThresholdPercent: null, agentProfile: profile })).toEqual({ percent: null, source: 'runtime' });
+      expect(thresholdFallback(profile)).toEqual({ value: null, from: 'runtime', error: null });
+      writeFileSync(profile, '{');
+      expect(() => runThreshold({ quotaThresholdPercent: null, agentProfile: profile })).toThrow(profile);
+      expect(thresholdFallback(profile)).toMatchObject({ value: null, from: 'profile', error: expect.stringContaining(profile) as unknown });
+      expect(runtimeLaunch({ ...runs, profile: null, quotaThresholdPercent: null }, 'C:/repo', newRunPaths('C:/repo'), 'claude', 7).args)
+        .not.toContain('--quota-threshold');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

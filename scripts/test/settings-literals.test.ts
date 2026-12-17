@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { REPO_ROOT, SCRIPT_SETTINGS } from '../lib/config.ts';
+import { CONFIG_FILE_NAME, CONFIG_FILE_VARIABLE, REPO_ROOT, SCRIPT_SETTINGS } from '../lib/config.ts';
 
 // The owner's rule (2026-12-15, task 012): tunable values live in one configuration module per part of the app.
 // This check reads every source file outside those modules and refuses: reading one environment variable
-// (`process.env.X`), naming a setting's variable in code, or repeating a setting's default path, file name or
-// number. Comments are not code and are not checked. Exclusions are listed in docs/settings.md.
+// (`process.env.X`), naming a setting's environment variable or the configuration file's name in code, or repeating
+// a setting's default path, file name or number. Comments are not code and are not checked. Exclusions are listed in docs/settings.md.
 const CONFIG_MODULES = ['apps/api/src/config.ts', 'apps/web/src/config.ts', 'scripts/lib/config.ts'];
 const SOURCE_ROOTS = ['apps/api/src', 'apps/web/src', 'scripts'];
 const EXTRA_FILES = ['apps/web/next.config.ts'];
@@ -20,7 +20,7 @@ const UNIT_FACTORS = new Set([1000]);
 /** Strings this short ("db") are too common to be a setting's default by accident. */
 const SHORTEST_CHECKED_TEXT = 4;
 
-type Spec = { env: string; default: unknown };
+type Spec = { env?: string; default: unknown };
 /** The API and web catalogues are loaded at run time: their packages compile with other module settings. */
 async function catalogue(file: string, name: string): Promise<Spec[]> {
   const module = (await import(join(REPO_ROOT, file))) as Record<string, Record<string, Spec>>;
@@ -31,8 +31,8 @@ const specs: Spec[] = [
   ...(await catalogue('apps/web/src/config.ts', 'WEB_SETTINGS')),
   ...Object.values(SCRIPT_SETTINGS),
 ];
-const variables = new Set(specs.map((spec) => spec.env));
-const texts = new Set(specs.flatMap((spec) => (typeof spec.default === 'string' && spec.default.length >= SHORTEST_CHECKED_TEXT ? [spec.default] : [])));
+const variables = new Set([...specs.flatMap((spec) => (spec.env === undefined ? [] : [spec.env])), CONFIG_FILE_VARIABLE]);
+const texts = new Set([CONFIG_FILE_NAME, ...specs.flatMap((spec) => (typeof spec.default === 'string' && spec.default.length >= SHORTEST_CHECKED_TEXT ? [spec.default] : []))]);
 const numbers = new Set(specs.flatMap((spec) => (typeof spec.default === 'number' && spec.default >= SMALLEST_CHECKED_NUMBER && !UNIT_FACTORS.has(spec.default) ? [spec.default] : [])));
 
 function sourceFiles(): string[] {
@@ -80,7 +80,8 @@ describe('settings stay in their configuration modules', () => {
     expect(files).toContain('apps/api/src/runs/runs.worker.ts');
     expect(files).toContain('apps/web/src/app/settings/page.tsx');
     expect(files).toContain('scripts/lib/db.ts');
-    expect(variables.has('BT_QUOTA_THRESHOLD_PERCENT') && variables.has('BT_WEB_API_TIMEOUT_MS') && variables.has('BT_DB_SERVICE')).toBe(true);
+    expect([...variables].sort()).toEqual(['BT_CONFIG_FILE', 'POSTGRES_DB', 'POSTGRES_PASSWORD', 'POSTGRES_PORT', 'POSTGRES_USER']);
+    expect(texts.has('docs/.agent-runs') && texts.has('backlog.config.json') && numbers.has(65_000) && numbers.has(600_000)).toBe(true);
   });
 
   it('no other module reads a variable, names one or repeats a default', () => {
@@ -100,7 +101,7 @@ describe('settings stay in their configuration modules', () => {
       visit(source);
       return hits;
     };
-    expect(check('const port = process.env.API_PORT;')).toEqual(['env']);
+    expect(check('const port = process.env.POSTGRES_PORT;')).toEqual(['env']);
     expect(check("const folder = 'docs/.agent-runs';")).toEqual(['text']);
     expect(check('setTimeout(tick, 60_000);')).toEqual(['number']);
     expect(check('readApiConfig(process.env); // 60_000 in a comment')).toEqual([]);

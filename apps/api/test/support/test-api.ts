@@ -4,7 +4,7 @@ import type { ApiConfig } from '../../src/config';
 import { migrateToLatest } from '../../src/database/migrator';
 import { startServer } from '../../src/server';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from './test-database';
-import { testStartSettings } from './test-settings';
+import { createTestConfigFile, testStartSettings, type TestConfigFile, type TestFileValues } from './test-settings';
 
 export interface ApiResponse {
   status: number;
@@ -16,6 +16,8 @@ export interface ApiResponse {
 export interface TestApi {
   baseUrl: string;
   testDb: TestDatabase;
+  /** The API's configuration file, in a temporary folder; `write` edits it as a person would. */
+  configFile: TestConfigFile;
   request(method: string, path: string, body?: unknown, rawBody?: string): Promise<ApiResponse>;
   /** Stops the API and starts a new one on the same database, as a restart does. */
   restart(): Promise<void>;
@@ -25,20 +27,22 @@ export interface TestApi {
 export interface TestApiOptions {
   /** The runtime entry point; runs are not set up without one. */
   runtimeEntry?: string;
-  /** Setting variables the API starts with (BT_RUN_TIMEOUT_SECONDS); the developer's own are not used. */
-  env?: Record<string, string>;
+  /** The `api` section of the configuration file the API starts with (`{ runTimeoutSeconds: 60 }`); the developer's own file is not used. */
+  settings?: TestFileValues;
 }
 
 /** Starts the API on a free loopback port against a fresh, migrated test database. */
 export async function startTestApi(start: string, options: TestApiOptions = {}): Promise<TestApi> {
   const config = await requireTestDatabase(start);
   const testDb = await createTestDatabase(config);
+  const configFile = createTestConfigFile(options.settings);
   const apiConfig: ApiConfig = {
     ...config,
     port: 0,
     database: { ...config.database, database: testDb.name },
     runtimeEntry: options.runtimeEntry ?? null,
-    settings: testStartSettings(options.env),
+    configFile: configFile.path,
+    settings: testStartSettings(options.settings),
   };
   let app: INestApplication | undefined;
   try {
@@ -46,6 +50,7 @@ export async function startTestApi(start: string, options: TestApiOptions = {}):
     app = await startServer(apiConfig, { logLevel: 'silent' });
   } catch (error) {
     await testDb.drop();
+    configFile.remove();
     throw error;
   }
   const urlOf = (started: INestApplication) => `http://127.0.0.1:${(started.getHttpServer() as { address(): AddressInfo }).address().port}`;
@@ -55,6 +60,7 @@ export async function startTestApi(start: string, options: TestApiOptions = {}):
   return {
     get baseUrl() { return baseUrl; },
     testDb,
+    configFile,
     async request(method, path, body, rawBody) {
       const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
       const response = await fetch(`${baseUrl}${path}`, {
@@ -80,6 +86,7 @@ export async function startTestApi(start: string, options: TestApiOptions = {}):
     async close() {
       await running.close();
       await testDb.drop();
+      configFile.remove();
     },
   };
 }

@@ -13,6 +13,15 @@ function permissionText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
+const THRESHOLD_SOURCE = { app: 'app setting', profile: 'agent profile' } as const;
+
+/** The threshold the run used and who set it. */
+function thresholdText(run: Pick<Run, 'quotaThreshold' | 'quotaThresholdSource'>, external: boolean): string {
+  if (run.quotaThresholdSource === 'runtime') return 'The runtime\'s default';
+  if (run.quotaThreshold === null) return external ? 'Set by the run\'s own profile or command line' : 'Not recorded (run started before task 012)';
+  return run.quotaThresholdSource === null ? `${run.quotaThreshold}%` : `${run.quotaThreshold}% (${THRESHOLD_SOURCE[run.quotaThresholdSource]})`;
+}
+
 export function RunView({ initialRun, initialEvents, retryMs }: { initialRun: Run; initialEvents: RunEvent[]; retryMs: number }) {
   const [run, setRun] = useState(initialRun);
   const [events, setEvents] = useState(initialEvents);
@@ -57,9 +66,7 @@ export function RunView({ initialRun, initialEvents, retryMs }: { initialRun: Ru
         {external && run.lastEventAt !== null ? <div><dt>Last event</dt><dd><time dateTime={run.lastEventAt}>{formatTime(run.lastEventAt)}</time></dd></div> : null}
         {run.providerOrder.length === 0 ? null : <div><dt>Provider order</dt><dd>{run.providerOrder.map(providerName).join(', ')}</dd></div>}
         <div><dt>Profile</dt><dd>{run.permissionProfile}</dd></div>
-        <div><dt>Usage threshold</dt><dd>{run.quotaThreshold === null
-          ? external ? 'Set by the run\'s own profile or command line' : 'Not recorded (run started before task 012)'
-          : `${run.quotaThreshold}%`}</dd></div>
+        <div><dt>Usage threshold</dt><dd>{thresholdText(run, external)}</dd></div>
       </dl>
       {run.permissions === null ? null : (
         <details className="run-permissions">

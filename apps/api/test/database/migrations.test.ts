@@ -5,7 +5,7 @@ import { parseArgs } from '../../src/database/migrate-args';
 import type { Database } from '../../src/database/schema';
 import { createTestDatabase, requireTestDatabase, type TestDatabase } from '../support/test-database';
 
-const APP_TABLES = ['approvals', 'handoff_history', 'handoffs', 'projects', 'roles', 'run_events', 'runs', 'setting_changes', 'settings', 'tasks'];
+const APP_TABLES = ['approvals', 'handoff_history', 'handoffs', 'projects', 'roles', 'run_events', 'runs', 'setting_changes', 'tasks'];
 let testDb: TestDatabase;
 
 beforeAll(async () => {
@@ -47,17 +47,22 @@ describe('migrations', () => {
   });
 
   it('roll back one at a time to an empty schema and apply again', async () => {
-    await testDb.db.insertInto('settings').values({ key: 'scanIntervalMs', value: '300', changedBy: 'owner' }).execute();
+    // 0008: the values move to the configuration file; runs keep the threshold they used and who set it.
+    expect(await columnExists(testDb.db, 'runs', 'quota_threshold_source')).toBe(true);
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0008_settings_file']);
+    expect(await columnExists(testDb.db, 'runs', 'quota_threshold_source')).toBe(false);
+    expect(await appTables(testDb.db)).toContain('settings');
+    await sql`INSERT INTO settings (key, value, changed_by) VALUES ('scanIntervalMs', '300', 'owner')`.execute(testDb.db);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0007_settings']);
     expect(await columnExists(testDb.db, 'projects', 'workspace_path')).toBe(false);
     expect(await columnExists(testDb.db, 'runs', 'quota_threshold')).toBe(false);
     expect(await appTables(testDb.db)).not.toContain('settings');
-    // Values changed in the app go back into the single row of task 011, and up again into one row each.
+    // Values changed in the app go back into the single row of task 011, and up again into the change record.
     expect((await sql<{ value: unknown }>`SELECT value FROM run_settings`.execute(testDb.db)).rows).toEqual([{ value: { scanIntervalMs: 300 } }]);
-    expect(await migrateToLatest(testDb.db)).toEqual(['applied 0007_settings']);
-    expect(await testDb.db.selectFrom('settings').select(['key', 'value', 'changedBy']).execute())
-      .toEqual([{ key: 'scanIntervalMs', value: 300, changedBy: 'migration' }]);
+    expect(await migrateToLatest(testDb.db)).toEqual(['applied 0007_settings', 'applied 0008_settings_file']);
+    expect(await appTables(testDb.db)).toEqual(APP_TABLES);
     expect(await testDb.db.selectFrom('settingChanges').select(['key', 'newValue']).execute()).toEqual([{ key: 'scanIntervalMs', newValue: 300 }]);
+    expect(await migrateDown(testDb.db)).toEqual(['rolled back 0008_settings_file']);
     expect(await migrateDown(testDb.db)).toEqual(['rolled back 0007_settings']);
     await sql`DELETE FROM run_settings`.execute(testDb.db);
     expect(await columnExists(testDb.db, 'runs', 'origin')).toBe(true);
@@ -91,6 +96,7 @@ describe('migrations', () => {
   it('rebuild drops the data and recreates every table', async () => {
     await testDb.db.insertInto('projects').values({ name: 'Rebuild', repositoryPath: 'C:/dev/rebuild' }).execute();
     expect(await rebuild(testDb.db)).toEqual([
+      'rolled back 0008_settings_file',
       'rolled back 0007_settings',
       'rolled back 0006_external_runs',
       'rolled back 0005_handoff_sync',
@@ -105,6 +111,7 @@ describe('migrations', () => {
       'applied 0005_handoff_sync',
       'applied 0006_external_runs',
       'applied 0007_settings',
+      'applied 0008_settings_file',
     ]);
     expect(await appTables(testDb.db)).toEqual(APP_TABLES);
     expect(await testDb.db.selectFrom('projects').selectAll().execute()).toEqual([]);

@@ -1,0 +1,181 @@
+{
+  "about": "Every setting of the backlog app with its default. Copy this file to backlog.config.json and change the values there; null or a missing entry means the default. docs/settings.md says when each change applies.",
+  "api": {
+    "apiPort": {
+      "value": 3001,
+      "about": "API port. Applies after an API restart; the web app calls the same port"
+    },
+    "logLevel": {
+      "value": "info",
+      "about": "API log level. Applies after an API restart"
+    },
+    "runtimeEntry": {
+      "value": null,
+      "about": "Agent runtime entry point, the runtime's src/run-task.ts (absolute path). null: runs are not set up. Applies after an API restart"
+    },
+    "databasePoolSize": {
+      "value": 10,
+      "about": "Database connections (connections). Applies after an API restart"
+    },
+    "databaseTimeoutMs": {
+      "value": 2000,
+      "about": "Database connect and query timeout (ms). Applies after an API restart"
+    },
+    "agentProfile": {
+      "value": null,
+      "about": "Agent profile passed to the runtime (absolute path). null: the runtime's defaults"
+    },
+    "quotaThresholdPercent": {
+      "value": null,
+      "about": "Usage threshold for switching provider (%). null: the agent profile's quota_threshold applies, or the runtime's default without a profile"
+    },
+    "runTimeoutSeconds": {
+      "value": 3600,
+      "about": "Time limit per provider attempt (s)"
+    },
+    "launchGraceMs": {
+      "value": 60000,
+      "about": "Time a started runtime has to record its process (ms)"
+    },
+    "pollIntervalMs": {
+      "value": 500,
+      "about": "Run events polling interval (ms)"
+    },
+    "eventChunksPerPoll": {
+      "value": 4,
+      "about": "Event chunks read per run per poll (chunks)"
+    },
+    "maxReadBytes": {
+      "value": 1048576,
+      "about": "Largest event chunk read at once (bytes)"
+    },
+    "logReadBytes": {
+      "value": 65536,
+      "about": "Runtime log tail read for a failure reason (bytes)"
+    },
+    "logLineLimit": {
+      "value": 500,
+      "about": "Longest runtime log line in a failure reason (characters)"
+    },
+    "defaultProfileName": {
+      "value": "runtime default",
+      "about": "Profile name shown when no profile is set"
+    },
+    "scanIntervalMs": {
+      "value": 5000,
+      "about": "External run scan interval (ms)"
+    },
+    "scanBatchSize": {
+      "value": 20,
+      "about": "New run folders read per scan, per runs folder (folders)"
+    },
+    "startScanLimit": {
+      "value": 50,
+      "about": "Newest unread run folders read before a run start (folders)"
+    },
+    "externalIdleMs": {
+      "value": 15000,
+      "about": "Silence before an external run without a live runner ends (ms)"
+    },
+    "missingEventsGraceMs": {
+      "value": 15000,
+      "about": "Time a new run folder has to write its events file (ms)"
+    },
+    "folderRetryMs": {
+      "value": 60000,
+      "about": "Wait before an unreadable run folder is read again (ms)"
+    },
+    "streamPollMs": {
+      "value": 250,
+      "about": "Live view database polling interval (ms)"
+    },
+    "streamRetryMs": {
+      "value": 1000,
+      "about": "Live view reconnect delay (ms)"
+    },
+    "streamLifetimeMs": {
+      "value": 60000,
+      "about": "Live view connection lifetime before it reconnects (ms)"
+    },
+    "streamHeartbeatMs": {
+      "value": 10000,
+      "about": "Live view keep-alive interval (ms)"
+    },
+    "eventsPageSize": {
+      "value": 500,
+      "about": "Run events per page (events)"
+    },
+    "runsFolder": {
+      "value": "docs/.agent-runs",
+      "about": "Runs folder within the run workspace"
+    },
+    "handoffFile": {
+      "value": "docs/HANDOFF.md",
+      "about": "Shared handoff file within the run workspace"
+    },
+    "eventsFile": {
+      "value": "events.jsonl",
+      "about": "Events file in a run folder"
+    },
+    "lockFile": {
+      "value": "runner.lock",
+      "about": "Runner lock file in the runs folder"
+    },
+    "backlogFolder": {
+      "value": "backlog",
+      "about": "Folder for the app's own run files in the runs folder"
+    },
+    "taskFile": {
+      "value": "task.md",
+      "about": "Task file written for an app run"
+    },
+    "logFile": {
+      "value": "runtime.log",
+      "about": "Runtime output file of an app run"
+    },
+    "profileFile": {
+      "value": "profile.json",
+      "about": "Agent profile written for an app run"
+    }
+  },
+  "web": {
+    "apiTimeoutMs": {
+      "value": 5000,
+      "about": "Time an API call may take (ms)"
+    },
+    "healthTimeoutMs": {
+      "value": 2000,
+      "about": "Time the API health check may take (ms)"
+    },
+    "streamConnectTimeoutMs": {
+      "value": 5000,
+      "about": "Time to open the live view stream (ms)"
+    },
+    "streamLifetimeMs": {
+      "value": 65000,
+      "about": "Longest live view proxy connection (ms)"
+    },
+    "recentDecisions": {
+      "value": 20,
+      "about": "Decided approvals shown on the approvals page (requests)"
+    }
+  },
+  "scripts": {
+    "commandTimeoutMs": {
+      "value": 600000,
+      "about": "Time one dump or restore may take (ms)"
+    },
+    "queryTimeoutMs": {
+      "value": 30000,
+      "about": "Time one check query may take (ms)"
+    },
+    "backupFolder": {
+      "value": "backups",
+      "about": "Folder for backups without a file name"
+    },
+    "databaseService": {
+      "value": "db",
+      "about": "Docker Compose service of the database"
+    }
+  }
+}

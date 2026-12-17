@@ -1,9 +1,8 @@
-import { loadRootEnv, readApiConfig } from './config';
+import { loadApiConfig } from './config';
 import { startServer } from './server';
 
 async function main(): Promise<void> {
-  loadRootEnv(__dirname);
-  const config = readApiConfig(process.env);
+  const config = loadApiConfig(__dirname);
   const app = await startServer(config);
   const url = await app.getUrl();
   console.log(`API listening on ${url}`);

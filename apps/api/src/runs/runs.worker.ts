@@ -13,7 +13,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:f
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Kysely } from 'kysely';
-import { RUNTIME_OUT_OF_USAGE_EXIT, runSettingsOf, SETTINGS, type RunSettings } from '../config';
+import { CONFIG_FILE_NAME, RUNTIME_OUT_OF_USAGE_EXIT, runSettingsOf, settingPlace, type RunSettings } from '../config';
 import { KYSELY } from '../database/database.module';
 import type { Database, Run, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
@@ -21,7 +21,7 @@ import { getHandoff, HANDOFF_FIELDS, saveHandoff, sameHandoff } from '../handoff
 import { mapStatus } from '../import/task-file';
 import { lastLine, parseEventLine, readEventLines } from './run-events-file';
 import { digest, invalidStatusWarning, NOT_STORED, readRunTaskFile, taskFileText, writeFileAtomic, type RunTaskFile } from './run-task-file';
-import { newRunPaths, runtimeLaunch, writeRunProfile, type RunPaths } from './runtime-launch';
+import { newRunPaths, runThreshold, runtimeLaunch, writeRunProfile, type RunPaths, type RunThreshold } from './runtime-launch';
 import { ExternalRunsScanner, externalRunnerAlive, processIsAlive } from './external-runs';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -122,19 +122,26 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
     await this.followExternal(task, repository, settings);
     const runtimeEntry = this.runs.runtimeEntry;
     if (runtimeEntry === null) {
-      throw new ServiceUnavailableException(`Runs are not set up: set ${SETTINGS.runtimeEntry.env} to the runtime's src/run-task.ts`);
+      throw new ServiceUnavailableException(`Runs are not set up: set ${settingPlace('runtimeEntry')} in ${CONFIG_FILE_NAME} to the runtime's src/run-task.ts and restart the API`);
     }
     if (!existsSync(join(repository, settings.handoffFile))) {
       throw new ConflictException(
         `The project's run workspace is not set up for runs: run "node <runtime>/src/run-task.ts --init" in ${repository}`,
       );
     }
+    let threshold: RunThreshold;
+    try {
+      threshold = runThreshold(settings);
+    } catch (error) {
+      throw new ServiceUnavailableException(`The runtime could not be started: ${error instanceof Error ? error.message : String(error)}`);
+    }
     const paths = newRunPaths(repository, undefined, settings);
     const result = await startRun(this.db, {
       taskId: task.id,
       startProvider: provider,
       permissionProfile: settings.agentProfile ?? settings.defaultProfileName,
-      quotaThreshold: settings.quotaThresholdPercent,
+      quotaThreshold: threshold.percent,
+      quotaThresholdSource: threshold.source,
       runDirectory: paths.runDirectory,
       eventsFile: paths.eventsFile,
       logFile: paths.logFile,
@@ -195,13 +202,15 @@ export class RunsWorker implements OnApplicationBootstrap, OnApplicationShutdown
       writeFileAtomic(paths.taskFile, text);
       // The file as written is not a change to read back.
       await recordTaskFile(this.db, run.id, digest(text));
-      if (settings.agentProfile !== null) writeRunProfile(settings.agentProfile, paths.profileFile, settings.quotaThresholdPercent);
+      // The app's own threshold goes into a copy of the profile; without it the profile is passed as it is.
+      const appThreshold = settings.quotaThresholdPercent;
+      if (settings.agentProfile !== null && appThreshold !== null) writeRunProfile(settings.agentProfile, paths.profileFile, appThreshold);
       descriptor = openSync(paths.logFile, 'w');
       const launch = runtimeLaunch({
         runtimeEntry,
         timeoutSeconds: settings.runTimeoutSeconds,
-        quotaThresholdPercent: settings.quotaThresholdPercent,
-        profile: settings.agentProfile === null ? null : paths.profileFile,
+        quotaThresholdPercent: appThreshold,
+        profile: settings.agentProfile === null ? null : appThreshold === null ? settings.agentProfile : paths.profileFile,
       }, repository, paths, provider, descriptor);
       const child = spawn(launch.command, launch.args, launch.options);
       const started: Started = { child, exitCode: null, exited: false, spawnError: null };

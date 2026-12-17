@@ -1,4 +1,4 @@
-import { apiBaseUrl, WebConfigError, webSettings, type WebEnv } from '../config';
+import { apiBaseUrl, WebConfigError, webSettings, type WebConfigRoot } from '../config';
 
 /** What the home page knows about the API, derived from `GET /health`. */
 export type ApiHealth =
@@ -50,12 +50,12 @@ export async function fetchApiHealth(
 }
 
 /** Health as the home page shows it. A wrong setting is reported as a state, not thrown, so the page still renders. */
-export async function checkApiHealth(env?: WebEnv, fetchImpl: typeof fetch = fetch): Promise<ApiHealth> {
+export async function checkApiHealth(config?: WebConfigRoot, fetchImpl: typeof fetch = fetch): Promise<ApiHealth> {
   let baseUrl: string;
   let timeoutMs: number;
   try {
-    baseUrl = apiBaseUrl(env);
-    timeoutMs = webSettings(env).healthTimeoutMs;
+    baseUrl = apiBaseUrl(config);
+    timeoutMs = webSettings(config).healthTimeoutMs;
   } catch (error) {
     if (error instanceof WebConfigError) {
       return { state: 'misconfigured', message: error.message };

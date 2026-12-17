@@ -1,4 +1,4 @@
-import { loadRootEnv, readApiConfig } from '../config';
+import { loadApiConfig } from '../config';
 import { createKysely } from './kysely';
 import { COMMANDS, USAGE, parseArgs, type CliArgs } from './migrate-args';
 
@@ -12,8 +12,7 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  loadRootEnv(__dirname);
-  const config = readApiConfig(process.env);
+  const config = loadApiConfig(__dirname);
   const database = args.database ?? config.database.database;
   const db = createKysely({ ...config.database, database });
   try {

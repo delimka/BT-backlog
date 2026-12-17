@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { importTasks } from '../../src/import/import-tasks';
-import { saveSettings } from '../../src/settings/settings.repository';
 import { startTestApi, type TestApi } from '../support/test-api';
 
 // The studio's real layout (task 012, live check 2026-12-17): task files in `products/<app>/tasks/`, while the
@@ -37,8 +36,7 @@ beforeAll(async () => {
   writeFileSync(join(studio, 'products', 'demo-app', 'tasks', '002-second.md'), task('002', 'Second'));
   mkdirSync(join(studio, 'products', 'old-app', 'tasks'), { recursive: true });
   writeFileSync(join(studio, 'products', 'old-app', 'tasks', '001-old.md'), task('001', 'Old'));
-  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, env: { BT_RUN_TIMEOUT_SECONDS: '60' } });
-  await saveSettings(api.testDb.db, { values: { scanIntervalMs: 200 } });
+  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, settings: { runTimeoutSeconds: 60, scanIntervalMs: 200 } });
 }, 30_000);
 
 afterAll(async () => {

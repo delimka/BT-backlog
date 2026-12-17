@@ -5,13 +5,13 @@ import { formatTime } from '../backlog/time';
 import { FormMessages, SubmitButton, TextField } from '../forms/fields';
 import { INITIAL_FORM_STATE, type FormAction } from '../forms/form-state';
 import type { ApiSetting } from './settings-api';
-import { shownValue, sourceText } from './setting-text';
+import { fallbackText, shownValue, sourceText } from './setting-text';
 
 function hint(setting: ApiSetting): string {
   const range = setting.min !== null && setting.max !== null ? ` Allowed: ${setting.min} to ${setting.max}${setting.unit === '' ? '' : ` ${setting.unit}`}.` : '';
-  const empty = setting.kind === 'absolutePath' ? ' Leave empty for none.' : '';
+  const empty = setting.kind === 'absolutePath' || setting.kind === 'optionalInteger' ? ' Leave empty for none.' : '';
   const shownDefault = setting.default === null ? 'not set' : shownValue({ value: setting.default, unit: setting.unit });
-  return `Default: ${shownDefault}.${range}${empty} Start value from ${setting.env} in .env.`;
+  return `Default: ${shownDefault}.${range}${empty} In the file: ${setting.place}.`;
 }
 
 /** One run-time setting: its value, where it comes from, the last change, and save or reset. */
@@ -26,15 +26,16 @@ export function SettingForm({ setting, action }: { setting: ApiSetting; action: 
         hint={hint(setting)} defaultValue={value} error={state.errors.value} />
       <p className="setting-meta">
         Now: {shownValue(setting)}, {sourceText(setting)}.{' '}
-        {setting.changedAt === null ? 'Not changed in the app.' : (
+        {setting.fallback !== null && setting.value === null ? <>{fallbackText(setting.fallback)}{' '}</> : null}
+        {setting.changedAt === null ? 'Not changed on this page.' : (
           <>Last changed by {setting.changedBy} on <time dateTime={setting.changedAt}>{formatTime(setting.changedAt)}</time>.</>
         )}
       </p>
       <div className="form-actions">
         <SubmitButton pendingText="Saving…" nameSuffix={setting.label}>Save</SubmitButton>
-        {setting.source === 'database' ? (
-          <button type="submit" name="reset" value="1" className="button-quiet" aria-label={`Use start value: ${setting.label}`}>
-            Use start value
+        {setting.source === 'file' ? (
+          <button type="submit" name="reset" value="1" className="button-quiet" aria-label={`Use default: ${setting.label}`}>
+            Use default
           </button>
         ) : null}
       </div>

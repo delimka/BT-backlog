@@ -1,14 +1,8 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import type { NextConfig } from 'next';
 import { webSettings } from './src/config';
 
-// The web settings live in the workspace root .env. They are read on the server only and never sent to the
-// browser. An invalid value stops the server at start with the variable's name (docs/settings.md).
-const rootEnv = join(process.cwd(), '..', '..', '.env');
-if (existsSync(rootEnv)) {
-  process.loadEnvFile(rootEnv);
-}
+// The web settings live in backlog.config.json at the repository root (docs/settings.md). They are read on the
+// server only and never sent to the browser. An invalid value stops the server at start, naming the setting.
 webSettings();
 
 const nextConfig: NextConfig = {

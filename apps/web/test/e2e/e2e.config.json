@@ -1,0 +1,4 @@
+{
+  "about": "The browser tests' configuration: the web server calls the test API on port 3101.",
+  "api": { "apiPort": 3101 }
+}

@@ -17,7 +17,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     return <><h1>Run</h1><LoadError what="the run" message={run.message} /></>;
   }
   const [events, settings] = await Promise.all([storedEvents(id), listSettings()]);
-  const retryMs = settings.ok ? numberSetting(settings.data, 'streamRetryMs') : undefined;
+  const retryMs = settings.ok ? numberSetting(settings.data.settings, 'streamRetryMs') : undefined;
   return (
     <>
       <p className="breadcrumb">

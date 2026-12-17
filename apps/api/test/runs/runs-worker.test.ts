@@ -30,6 +30,7 @@ async function runWithFile(title: string, eventsFile: string, taskFile = join(fo
     startProvider: 'claude',
     permissionProfile: 'runtime default',
     quotaThreshold: 85,
+    quotaThresholdSource: 'app',
     runDirectory: folder,
     eventsFile,
     logFile: join(folder, 'missing.log'),

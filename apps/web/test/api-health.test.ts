@@ -11,12 +11,13 @@ describe('apiBaseUrl', () => {
     expect(apiBaseUrl({})).toBe('http://127.0.0.1:3001');
   });
 
-  it('uses API_PORT', () => {
-    expect(apiBaseUrl({ API_PORT: '4100' })).toBe('http://127.0.0.1:4100');
+  it('uses the API\'s port from the file', () => {
+    expect(apiBaseUrl({ api: { apiPort: 4100 } })).toBe('http://127.0.0.1:4100');
   });
 
-  it('rejects an invalid API_PORT', () => {
-    expect(() => apiBaseUrl({ API_PORT: 'abc' })).toThrow(WebConfigError);
+  it('rejects an invalid api.apiPort', () => {
+    expect(() => apiBaseUrl({ api: { apiPort: 'abc' } })).toThrow(WebConfigError);
+    expect(() => apiBaseUrl({ api: { apiPort: 'abc' } })).toThrow('api.apiPort');
   });
 });
 
@@ -74,6 +75,8 @@ describe('fetchApiHealth', () => {
 
 describe('checkApiHealth', () => {
   it('reports a wrong setting as misconfigured instead of failing the page', async () => {
-    expect(await checkApiHealth({ BT_WEB_HEALTH_TIMEOUT_MS: '5' }, vi.fn<typeof fetch>())).toEqual({ state: 'misconfigured', message: 'BT_WEB_HEALTH_TIMEOUT_MS must be a whole number from 100 to 60000 (ms)' });
+    expect(await checkApiHealth({ web: { healthTimeoutMs: 5 } }, vi.fn<typeof fetch>())).toEqual({
+      state: 'misconfigured', message: 'Invalid settings in backlog.config.json (see docs/settings.md): web.healthTimeoutMs must be a whole number from 100 to 60000 (ms)',
+    });
   });
 });

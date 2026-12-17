@@ -7,6 +7,7 @@ import { runProcess } from './migrations/0004-run-process';
 import { handoffSync } from './migrations/0005-handoff-sync';
 import { externalRuns } from './migrations/0006-external-runs';
 import { settings } from './migrations/0007-settings';
+import { settingsFile } from './migrations/0008-settings-file';
 
 /** Every migration, in order. Names sort alphabetically; never rename or edit one that has been applied. */
 export const MIGRATIONS: Readonly<Record<string, Migration>> = {
@@ -17,6 +18,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0005_handoff_sync': handoffSync,
   '0006_external_runs': externalRuns,
   '0007_settings': settings,
+  '0008_settings_file': settingsFile,
 };
 
 // Migrations work on any schema state, so they take Kysely<any>, as the Kysely migration docs do;

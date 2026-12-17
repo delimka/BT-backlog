@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 import { isUniqueViolation } from '../common/database-errors';
 import type { Database, Run, RunEvent, Task } from '../database/schema';
-import type { Provider, RunStatus, TaskStatus } from '../database/vocabulary';
+import type { Provider, QuotaThresholdSource, RunStatus, TaskStatus } from '../database/vocabulary';
 import type { ParsedEvent } from './run-events-file';
 
 export interface NewRun {
@@ -77,8 +77,9 @@ export async function listRunEvents(db: Kysely<Database>, runId: string): Promis
 export const RUNNABLE_STATUSES: readonly TaskStatus[] = ['todo', 'in_progress', 'waiting_for_quota'];
 
 export interface RunStart extends NewRun {
-  /** The usage threshold the run is started with, in percent. */
-  quotaThreshold: number;
+  /** The usage threshold the run is started with, in percent; null when the runtime's own default applies. */
+  quotaThreshold: number | null;
+  quotaThresholdSource: QuotaThresholdSource;
   runDirectory: string;
   eventsFile: string;
   logFile: string;

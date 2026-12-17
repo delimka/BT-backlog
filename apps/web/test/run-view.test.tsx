@@ -18,7 +18,7 @@ class Source {
 const RUN: Run = {
   id: '7', taskId: '4', projectId: '2', origin: 'app', externalRunId: null, providerOrder: ['claude', 'codex'],
   permissionProfile: 'runtime default', permissions: null, lastEventAt: null, startProvider: 'claude', provider: 'claude', status: 'running',
-  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [], quotaThreshold: 85,
+  startedAt: '2026-12-15T10:00:00Z', finishedAt: null, finalMessage: null, commits: [], failureReason: null, warnings: [], quotaThreshold: 85, quotaThresholdSource: 'app',
 };
 function event(sequence: number, type: string, payload: Record<string, unknown>): RunEvent {
   return { runId: '7', sequence, schemaVersion: 'bt-run-events/1', readable: true, type, payload, eventTime: RUN.startedAt };
@@ -108,7 +108,7 @@ it('retries a closed HTTP stream from its latest sequence and cancels that retry
 it('states that an external run was started outside the app, with its folder, last event and permissions', () => {
   vi.stubGlobal('EventSource', Source);
   render(<RunView initialRun={{ ...RUN, origin: 'external', externalRunId: '011-external-runs-2', taskId: null, status: 'failed',
-    finishedAt: '2026-12-15T10:05:00Z', lastEventAt: '2026-12-15T10:01:00Z', providerOrder: ['codex', 'claude'], permissionProfile: 'backlog-developer', quotaThreshold: null,
+    finishedAt: '2026-12-15T10:05:00Z', lastEventAt: '2026-12-15T10:01:00Z', providerOrder: ['codex', 'claude'], permissionProfile: 'backlog-developer', quotaThreshold: null, quotaThresholdSource: null,
     permissions: { network: 'closed', writeDirs: ['C:/repo'] },
     failureReason: 'The external run ended without a final event. The last event time is shown above.' }} initialEvents={[]} retryMs={1000} />);
   expect(screen.getByText(/Started outside the app/)).toBeDefined();
@@ -122,11 +122,16 @@ it('states that an external run was started outside the app, with its folder, la
   expect(screen.getByText('Set by the run\'s own profile or command line')).toBeDefined();
 });
 
-it('shows the usage threshold an app run was started with', () => {
+it.each([
+  [70, 'app', '70% (app setting)'],
+  [95, 'profile', '95% (agent profile)'],
+  [null, 'runtime', 'The runtime\'s default'],
+  [null, null, 'Not recorded (run started before task 012)'],
+] as const)('shows the usage threshold an app run used (%s, %s) and who set it', (quotaThreshold, quotaThresholdSource, shown) => {
   vi.stubGlobal('EventSource', Source);
-  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', quotaThreshold: 70 }} initialEvents={[]} retryMs={1000} />);
+  render(<RunView initialRun={{ ...RUN, status: 'succeeded', finishedAt: '2026-12-15T10:00:12Z', quotaThreshold, quotaThresholdSource }} initialEvents={[]} retryMs={1000} />);
   expect(screen.getByText('Usage threshold')).toBeDefined();
-  expect(screen.getByText('70%')).toBeDefined();
+  expect(screen.getByText(shown)).toBeDefined();
 });
 
 it('does not show the external notice or last event for a run the app started', () => {

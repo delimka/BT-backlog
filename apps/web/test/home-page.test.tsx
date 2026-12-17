@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import HomePage from '../src/app/page';
 
 // Server actions need the Next.js server; the page only passes them to the form.
@@ -46,14 +49,17 @@ describe('home page', () => {
     expect(screen.getByRole('alert').textContent).toContain('Could not load the projects.');
   });
 
-  it('shows a configuration error instead of failing when API_PORT is invalid', async () => {
-    vi.stubEnv('API_PORT', 'not-a-port');
+  it('shows a configuration error instead of failing when api.apiPort is invalid', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'backlog-web-config-'));
+    writeFileSync(join(folder, 'backlog.config.json'), JSON.stringify({ api: { apiPort: 'not-a-port' } }));
+    vi.stubEnv('BT_CONFIG_FILE', join(folder, 'backlog.config.json'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
     const fetchImpl = vi.fn<typeof fetch>();
     await renderHome(fetchImpl);
     expect(screen.getByRole('heading', { level: 1, name: 'Backlog' })).toBeDefined();
     const status = screen.getByRole('status');
     expect(within(status).getByText('Configuration error.')).toBeDefined();
-    expect(status.textContent).toContain('API_PORT');
+    expect(status.textContent).toContain('api.apiPort');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

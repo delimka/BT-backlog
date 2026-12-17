@@ -1,103 +1,128 @@
 # Settings
 
-Every tunable value of the backlog app, its default, unit, where it is used and when a change applies. Each part
-of the app has one configuration module that defines its defaults and checks its values at start:
+Every tunable value of the backlog app, its default, unit, where it is used and when a change applies.
+
+## The configuration file
+
+All settings of the API, the web app and the backup scripts are in one file, `backlog.config.json` at the
+repository root, in three sections: `api`, `web` and `scripts`. Git ignores it. `backlog.config.example.json`
+lists every setting with its default and a one-line meaning; copy it to start:
+
+```sh
+cp backlog.config.example.json backlog.config.json
+```
+
+An entry is either the value itself (`"pollIntervalMs": 1000`) or `{ "value": 1000, "about": "..." }` as in the
+example; `null` or a missing entry means the default, and a missing file means every default. A top-level
+`about` is a note for people and is not read.
+
+Only the database user, password, name and port stay in `.env` (see `.env.example`), because Docker Compose reads
+them too. The API stops at start when `.env` still sets a value that has moved to the file (`API_PORT`, `BT_...`)
+and names where it goes now.
+
+Each part of the app has one configuration module that defines the defaults and checks the values:
 
 - API: `apps/api/src/config.ts`
 - Web app: `apps/web/src/config.ts`
 - Backup and restore scripts: `scripts/lib/config.ts`
 
-Set a value in the root `.env` file (see `.env.example`) or in the environment. An invalid value stops the API,
-the web app or the script at start with the variable's name; values are never printed.
+An invalid value, an unknown setting name or text that is not JSON stops the API, the web app or the script at
+start and names the setting (`api.pollIntervalMs`) or the variable; values are never printed.
 
-## Where a change applies
+## When a change applies
 
-- **Restart:** read once when the API starts. Change it in `.env` and restart the API. The settings page shows
-  these read-only, with the variable that sets them.
-- **Run time:** the API reads it again on every use. Change it on the settings page (`/settings`); it applies to
-  the next poll, scan, run start or live view connection, without a restart. The app stores the change with who
-  made it and when, and keeps every earlier value. "Use start value" goes back to the value from `.env`, or the
-  default when `.env` does not set it. A value from `.env` is only the starting point: a value saved in the app
-  wins until it is reset.
+- **Run time:** the API reads the file again when it changes and uses the new value from its next use: the next
+  poll, scan, run start or live view connection, without a restart. This holds for a change saved on the settings
+  page (`/settings`) and for an edit of the file by hand. The page writes only the values it changes and keeps the
+  rest of the file, notes included; the app records each change made on the page with who made it and when.
+  "Use default" removes the value. If the file becomes invalid while the API runs, the last valid values stay in
+  effect, the page shows the problem and refuses to save until the file is fixed, and the next start stops on it.
+- **Restart:** read once when the API starts. Change it in the file (or `.env` for the database) and restart
+  the API. The settings page shows these read-only with where to change them, and a value waiting in the file
+  for a restart.
+- **Web app:** the web server reads the file again when it changes, from the next page load. The settings page
+  shows these read-only.
 - Secrets (the database password) are never shown or returned by the API; the page shows only whether they are set.
 
 ## API
 
-| Variable | Setting | Unit and range | Used by | Applies | Default |
+| Where to set it | Setting | Unit and range | Used by | Applies | Default |
 |---|---|---|---|---|---|
-| `API_PORT` | API port | port, 0-65535 | API listen port; web app (API address) | restart | `3001` |
-| `BT_LOG_LEVEL` | API log level | fatal, error, warn, info, debug, trace, silent | API request and error log | restart | `info` |
-| `BT_RUNTIME_ENTRY` | Agent runtime entry point (src/run-task.ts) | absolute path | run start (`runs.worker.ts`) | restart | not set |
+| `api.apiPort` | API port | port, 0-65535 | API listen port; web app (API address) | restart | `3001` |
+| `api.logLevel` | API log level | fatal, error, warn, info, debug, trace, silent | API request and error log | restart | `info` |
+| `api.runtimeEntry` | Agent runtime entry point (src/run-task.ts) | absolute path | run start (`runs.worker.ts`) | restart | not set |
 | `POSTGRES_PORT` | Database port | port, 1-65535 | API, import and migrate commands | restart | `5433` |
 | `POSTGRES_USER` | Database user | text | API, scripts | restart | not set |
 | `POSTGRES_PASSWORD` | Database password | text, secret | API (never shown) | restart | not set |
 | `POSTGRES_DB` | Database name | text | API, scripts | restart | not set |
-| `BT_DATABASE_POOL_SIZE` | Database connections | connections, 1-100 | `database.module.ts` | restart | `10` |
-| `BT_DATABASE_TIMEOUT_MS` | Database connect and query timeout | ms, 100-60000 | `database.module.ts` | restart | `2000` |
-| `BT_AGENT_PROFILE` | Agent profile passed to the runtime | absolute path | run start: copied with the threshold into the run folder | run time | not set |
-| `BT_QUOTA_THRESHOLD_PERCENT` | Usage threshold for switching provider | %, 1-100 | run start (`--quota-threshold` or the copied profile); run page | run time | `85` |
-| `BT_RUN_TIMEOUT_SECONDS` | Time limit per provider attempt | s, 1-604800 | run start (`--timeout`) | run time | `3600` |
-| `BT_RUN_LAUNCH_GRACE_MS` | Time a started runtime has to record its process | ms, 1000-3600000 | worker: an app run without a process id | run time | `60000` |
-| `BT_RUN_POLL_INTERVAL_MS` | Run events polling interval | ms, 100-60000 | worker | run time | `500` |
-| `BT_RUN_EVENT_CHUNKS_PER_POLL` | Event chunks read per run per poll | chunks, 1-100 | worker | run time | `4` |
-| `BT_RUN_MAX_READ_BYTES` | Largest event chunk read at once | bytes, 1024-16777216 | worker, external run scan | run time | `1048576` |
-| `BT_RUN_LOG_READ_BYTES` | Runtime log tail read for a failure reason | bytes, 1024-1048576 | worker: failure reason | run time | `65536` |
-| `BT_RUN_LOG_LINE_LIMIT` | Longest runtime log line in a failure reason | characters, 1-20000 | worker: failure reason | run time | `500` |
-| `BT_DEFAULT_PROFILE_NAME` | Profile name shown when no profile is set | text | run start, external run scan | run time | `runtime default` |
-| `BT_SCAN_INTERVAL_MS` | External run scan interval | ms, 100-300000 | worker | run time | `5000` |
-| `BT_SCAN_BATCH_SIZE` | New run folders read per scan, per runs folder | folders, 1-1000 | external run scan | run time | `20` |
-| `BT_START_SCAN_LIMIT` | Newest unread run folders read before a run start | folders, 1-10000 | run start | run time | `50` |
-| `BT_EXTERNAL_IDLE_MS` | Silence before an external run without a live runner ends | ms, 1000-3600000 | worker: external runs | run time | `15000` |
-| `BT_MISSING_EVENTS_GRACE_MS` | Time a new run folder has to write its events file | ms, 1000-3600000 | external run scan | run time | `15000` |
-| `BT_FOLDER_RETRY_MS` | Wait before an unreadable run folder is read again | ms, 1000-86400000 | external run scan | run time | `60000` |
-| `BT_STREAM_POLL_MS` | Live view database polling interval | ms, 50-60000 | live view stream | run time | `250` |
-| `BT_STREAM_RETRY_MS` | Live view reconnect delay | ms, 100-60000 | live view stream and browser reconnect | run time | `1000` |
-| `BT_STREAM_LIFETIME_MS` | Live view connection lifetime before it reconnects | ms, 1000-3600000 | live view stream | run time | `60000` |
-| `BT_STREAM_HEARTBEAT_MS` | Live view keep-alive interval | ms, 1000-600000 | live view stream | run time | `10000` |
-| `BT_EVENTS_PAGE_SIZE` | Run events per page | events, 10-10000 | events API and live view stream | run time | `500` |
-| `BT_RUNS_FOLDER` | Runs folder within the run workspace | path in workspace | run start, external run scan, import | run time | `docs/.agent-runs` |
-| `BT_HANDOFF_FILE` | Shared handoff file within the run workspace | path in workspace | run start check, import | run time | `docs/HANDOFF.md` |
-| `BT_EVENTS_FILE` | Events file in a run folder | file name | run start, external run scan | run time | `events.jsonl` |
-| `BT_LOCK_FILE` | Runner lock file in the runs folder | file name | external run scan | run time | `runner.lock` |
-| `BT_BACKLOG_FOLDER` | Folder for the app's own run files in the runs folder | file name | run start, external run scan | run time | `backlog` |
-| `BT_TASK_FILE` | Task file written for an app run | file name | run start | run time | `task.md` |
-| `BT_LOG_FILE` | Runtime output file of an app run | file name | run start | run time | `runtime.log` |
-| `BT_PROFILE_FILE` | Agent profile written for an app run | file name | run start | run time | `profile.json` |
+| `api.databasePoolSize` | Database connections | connections, 1-100 | `database.module.ts` | restart | `10` |
+| `api.databaseTimeoutMs` | Database connect and query timeout | ms, 100-60000 | `database.module.ts` | restart | `2000` |
+| `api.agentProfile` | Agent profile passed to the runtime | absolute path | run start: copied with the threshold into the run folder | run time | not set |
+| `api.quotaThresholdPercent` | Usage threshold for switching provider | %, 1-100 | run start (`--quota-threshold` or the copied profile); run page | run time | not set |
+| `api.runTimeoutSeconds` | Time limit per provider attempt | s, 1-604800 | run start (`--timeout`) | run time | `3600` |
+| `api.launchGraceMs` | Time a started runtime has to record its process | ms, 1000-3600000 | worker: an app run without a process id | run time | `60000` |
+| `api.pollIntervalMs` | Run events polling interval | ms, 100-60000 | worker | run time | `500` |
+| `api.eventChunksPerPoll` | Event chunks read per run per poll | chunks, 1-100 | worker | run time | `4` |
+| `api.maxReadBytes` | Largest event chunk read at once | bytes, 1024-16777216 | worker, external run scan | run time | `1048576` |
+| `api.logReadBytes` | Runtime log tail read for a failure reason | bytes, 1024-1048576 | worker: failure reason | run time | `65536` |
+| `api.logLineLimit` | Longest runtime log line in a failure reason | characters, 1-20000 | worker: failure reason | run time | `500` |
+| `api.defaultProfileName` | Profile name shown when no profile is set | text | run start, external run scan | run time | `runtime default` |
+| `api.scanIntervalMs` | External run scan interval | ms, 100-300000 | worker | run time | `5000` |
+| `api.scanBatchSize` | New run folders read per scan, per runs folder | folders, 1-1000 | external run scan | run time | `20` |
+| `api.startScanLimit` | Newest unread run folders read before a run start | folders, 1-10000 | run start | run time | `50` |
+| `api.externalIdleMs` | Silence before an external run without a live runner ends | ms, 1000-3600000 | worker: external runs | run time | `15000` |
+| `api.missingEventsGraceMs` | Time a new run folder has to write its events file | ms, 1000-3600000 | external run scan | run time | `15000` |
+| `api.folderRetryMs` | Wait before an unreadable run folder is read again | ms, 1000-86400000 | external run scan | run time | `60000` |
+| `api.streamPollMs` | Live view database polling interval | ms, 50-60000 | live view stream | run time | `250` |
+| `api.streamRetryMs` | Live view reconnect delay | ms, 100-60000 | live view stream and browser reconnect | run time | `1000` |
+| `api.streamLifetimeMs` | Live view connection lifetime before it reconnects | ms, 1000-3600000 | live view stream | run time | `60000` |
+| `api.streamHeartbeatMs` | Live view keep-alive interval | ms, 1000-600000 | live view stream | run time | `10000` |
+| `api.eventsPageSize` | Run events per page | events, 10-10000 | events API and live view stream | run time | `500` |
+| `api.runsFolder` | Runs folder within the run workspace | path in workspace | run start, external run scan, import | run time | `docs/.agent-runs` |
+| `api.handoffFile` | Shared handoff file within the run workspace | path in workspace | run start check, import | run time | `docs/HANDOFF.md` |
+| `api.eventsFile` | Events file in a run folder | file name | run start, external run scan | run time | `events.jsonl` |
+| `api.lockFile` | Runner lock file in the runs folder | file name | external run scan | run time | `runner.lock` |
+| `api.backlogFolder` | Folder for the app's own run files in the runs folder | file name | run start, external run scan | run time | `backlog` |
+| `api.taskFile` | Task file written for an app run | file name | run start | run time | `task.md` |
+| `api.logFile` | Runtime output file of an app run | file name | run start | run time | `runtime.log` |
+| `api.profileFile` | Agent profile written for an app run | file name | run start | run time | `profile.json` |
 
-The usage threshold is passed to every run the app starts. Without an agent profile it goes on the command line
-as `--quota-threshold`. With a profile, the runtime refuses `--quota-threshold` when the profile sets its own,
-so the app writes a copy of the profile with the app's threshold into the run's folder (`BT_PROFILE_FILE`) and
-passes the copy; write folders in the copy are made absolute. The run page shows the threshold the run used.
-Runs started outside the app use the threshold of their own profile or command line, which the app does not know.
+The usage threshold (owner decision 2026-12-17) is not set by default, and then the agent profile's own
+`quota_threshold` applies; without a profile, the runtime's default applies. The settings page shows which one
+applies now. Only when the owner sets `api.quotaThresholdPercent` does a run get the app's threshold: without an
+agent profile it goes on the command line as `--quota-threshold`; with a profile, the runtime refuses
+`--quota-threshold` when the profile sets its own, so the app writes a copy of the profile with the app's
+threshold into the run's folder (`api.profileFile`) and passes the copy; write folders in the copy are made
+absolute. The run page shows the threshold the run used and who set it (app setting, agent profile, or the
+runtime's default). Runs started outside the app use the threshold of their own profile or command line.
 
 ## Web app
 
-The web app reads these on the server at start (`next dev` or `next start`); restart it after a change.
-
-| Variable | Setting | Unit and range | Used by | Applies | Default |
+| Where to set it | Setting | Unit and range | Used by | Applies | Default |
 |---|---|---|---|---|---|
-| `API_PORT` | API port the web app calls | port, 1-65535 | every API call, health check, live view proxy | restart | `3001` |
-| `BT_WEB_API_TIMEOUT_MS` | Time an API call may take | ms, 100-120000 | every API call (`backlog-api.ts`) | restart | `5000` |
-| `BT_WEB_HEALTH_TIMEOUT_MS` | Time the API health check may take | ms, 100-60000 | home page | restart | `2000` |
-| `BT_WEB_STREAM_CONNECT_TIMEOUT_MS` | Time to open the live view stream | ms, 100-60000 | live view proxy | restart | `5000` |
-| `BT_WEB_STREAM_LIFETIME_MS` | Longest live view proxy connection | ms, 1000-3600000 | live view proxy | restart | `65000` |
-| `BT_WEB_RECENT_DECISIONS` | Decided approvals shown on the approvals page | requests, 1-1000 | approvals page | restart | `20` |
+| `api.apiPort` | API port the web app calls | port, 1-65535 | every API call, health check, live view proxy | next use (restart the API too) | `3001` |
+| `web.apiTimeoutMs` | Time an API call may take | ms, 100-120000 | every API call (`backlog-api.ts`) | next use | `5000` |
+| `web.healthTimeoutMs` | Time the API health check may take | ms, 100-60000 | home page | next use | `2000` |
+| `web.streamConnectTimeoutMs` | Time to open the live view stream | ms, 100-60000 | live view proxy | next use | `5000` |
+| `web.streamLifetimeMs` | Longest live view proxy connection | ms, 1000-3600000 | live view proxy | next use | `65000` |
+| `web.recentDecisions` | Decided approvals shown on the approvals page | requests, 1-1000 | approvals page | next use | `20` |
 
+The web app calls the API on the port the API listens on, `api.apiPort`; after changing it, restart the API.
 The web app's own port is Next.js's `PORT` variable (Next.js default 3000), set in the shell that starts
-`pnpm dev:web`. Keep `BT_WEB_STREAM_LIFETIME_MS` above the API's `BT_STREAM_LIFETIME_MS`, so the API ends a
-live view connection before the proxy does.
+`pnpm dev:web`. Keep `web.streamLifetimeMs` above the API's `api.streamLifetimeMs`, so the API ends a live view
+connection before the proxy does.
 
 ## Backup and restore scripts
 
 `pnpm db:backup` and `pnpm db:restore` read these when they start. They are command-line tools outside the running
-app, so they are listed here and in `.env.example`, not on the settings page.
+app, so the settings page does not list them.
 
-| Variable | Setting | Unit and range | Used by | Applies | Default |
+| Where to set it | Setting | Unit and range | Used by | Applies | Default |
 |---|---|---|---|---|---|
-| `BT_DB_COMMAND_TIMEOUT_MS` | Time one dump or restore may take | ms, 1000-86400000 | `db:backup`, `db:restore` | next command | `600000` |
-| `BT_DB_QUERY_TIMEOUT_MS` | Time one check query may take | ms, 1000-600000 | `db:restore` checks | next command | `30000` |
-| `BT_BACKUP_FOLDER` | Folder for backups without a file name | path in the repository | `db:backup` | next command | `backups` |
-| `BT_DB_SERVICE` | Docker Compose service of the database | name | `db:backup`, `db:restore` | next command | `db` |
+| `scripts.commandTimeoutMs` | Time one dump or restore may take | ms, 1000-86400000 | `db:backup`, `db:restore` | next command | `600000` |
+| `scripts.queryTimeoutMs` | Time one check query may take | ms, 1000-600000 | `db:restore` checks | next command | `30000` |
+| `scripts.backupFolder` | Folder for backups without a file name | path in the repository | `db:backup` | next command | `backups` |
+| `scripts.databaseService` | Docker Compose service of the database | name | `db:backup`, `db:restore` | next command | `db` |
 
 ## Not settings
 
@@ -114,10 +139,12 @@ These values are fixed on purpose and are not read from the configuration:
 - **Design tokens and layout** in `apps/web/src/app/globals.css`.
 - **Test fixtures and test configuration** (`test/`, `playwright.config.ts`, `vitest.config.mts`): ports,
   timeouts and waits used only by tests.
-- **Docker Compose** (`docker-compose.yml`) is its own configuration file; its database port comes from
-  `POSTGRES_PORT`.
+- **Docker Compose** (`docker-compose.yml`) is its own configuration file; it reads the database values from `.env`.
+- **The configuration file's own location**: `backlog.config.json` at the repository root, or the file the
+  `BT_CONFIG_FILE` environment variable names (relative to the repository root). Tests use it to give each test
+  its own file.
 
 A test (`scripts/test/settings-literals.test.ts`, part of `pnpm check`) reads every source file outside the three
-configuration modules and fails when one reads an environment variable (`process.env.X`), names a setting's
-variable, or repeats a setting's default path, file name or number (100 and above; 1000 counts as the unit
-"milliseconds per second").
+configuration modules and fails when one reads an environment variable (`process.env.X`), names a database
+variable or the configuration file, or repeats a setting's default path, file name or number (100 and above; 1000
+counts as the unit "milliseconds per second").

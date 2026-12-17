@@ -1,5 +1,5 @@
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
-import type { ApprovalDecision, Department, Provider, Role, RunStatus, TaskPriority, TaskStatus } from './vocabulary';
+import type { ApprovalDecision, Department, Provider, QuotaThresholdSource, Role, RunStatus, TaskPriority, TaskStatus } from './vocabulary';
 
 /**
  * Table types for Kysely, in camelCase: the client uses CamelCasePlugin, the SQL in migrations uses snake_case.
@@ -112,8 +112,10 @@ export interface RunsTable {
   taskFileDigest: string | null;
   /** Problems with the task file the agent wrote: a handoff not stored, a status ignored. */
   warnings: Generated<string[]>;
-  /** The usage threshold the app gave the runtime, in percent; null for external runs and older runs (task 012). */
+  /** The usage threshold the run used, in percent; null for external runs, older runs and the runtime's default. */
   quotaThreshold: ColumnType<number | null, number | null | undefined, never>;
+  /** Who set it (migration 0008); null for external runs and runs from before. */
+  quotaThresholdSource: ColumnType<QuotaThresholdSource | null, QuotaThresholdSource | null | undefined, never>;
   /** An external run ended without a final event; the worker reopens it if its events file grows again. */
   endedWithoutFinalEvent: Generated<boolean>;
 }
@@ -147,15 +149,10 @@ export interface ApprovalsTable {
   createdAt: CreatedAt;
 }
 
-/** Run-time settings changed in the app (migration 0007); absent keys use the environment or the default. */
-export interface SettingsTable {
-  key: string;
-  value: ColumnType<unknown, string, string>;
-  changedAt: ColumnType<Date, Date | undefined, Date>;
-  changedBy: string;
-}
-
-/** Every change to a setting: old and new value (null: the start value), who and when. */
+/**
+ * Every change made to a setting on the settings page: old and new value in the configuration file (null: not set,
+ * the default applies), who and when. The values themselves live in the file (migration 0008).
+ */
 export interface SettingChangesTable {
   id: Id;
   key: string;
@@ -166,7 +163,6 @@ export interface SettingChangesTable {
 }
 
 export interface Database {
-  settings: SettingsTable;
   settingChanges: SettingChangesTable;
   projects: ProjectsTable;
   roles: RolesTable;

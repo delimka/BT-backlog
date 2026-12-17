@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { saveSettings } from '../../src/settings/settings.repository';
 import { startTestApi, type TestApi } from '../support/test-api';
 
 // Runs started outside the app (task 011): the fake runtime is started the way the command line starts the real
@@ -68,8 +67,7 @@ beforeAll(async () => {
   writeFileSync(join(repository, 'docs', 'HANDOFF.md'), '# Handoff\n');
   mkdirSync(join(repository, 'products', 'alpha', 'tasks'), { recursive: true });
   writeFileSync(join(repository, TASK_FILE), '---\nid: 011\nstatus: todo\n---\n\n# Example\n');
-  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, env: { BT_RUN_TIMEOUT_SECONDS: '60' } });
-  await saveSettings(api.testDb.db, { values: { scanIntervalMs: 200 } });
+  api = await startTestApi(__dirname, { runtimeEntry: FAKE_RUNTIME, settings: { runTimeoutSeconds: 60, scanIntervalMs: 200 } });
   // The runtime reports the workspace with backslashes; the project may be saved with other case and slashes.
   const projectPath = process.platform === 'win32' ? repository.replaceAll('\\', '/').toUpperCase() : repository;
   projectId = ((await api.request('POST', '/projects', { name: 'External', repositoryPath: projectPath })).body as { id: string }).id;

@@ -80,7 +80,7 @@ export async function saveSettingAction(key: string, _previous: FormState, formD
   return {
     status: 'saved',
     errors: {},
-    message: reset ? 'Back to the start value. It applies from its next use, without a restart.' : 'Saved. It applies from its next use, without a restart.',
+    message: reset ? 'Back to the default. It applies from its next use, without a restart.' : 'Saved. It applies from its next use, without a restart.',
     values: {},
   };
 }

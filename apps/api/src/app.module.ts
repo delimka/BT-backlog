@@ -24,7 +24,7 @@ export class AppModule {
       imports: [
         LoggerModule.forRoot({ pinoHttp: { level: options.logLevel ?? config.logLevel } }),
         DatabaseModule.forRoot(config.database),
-        SettingsModule.forRoot(config.settings),
+        SettingsModule.forRoot(config.settings, config.configFile),
         HealthModule,
         ProjectsModule,
         TasksModule,

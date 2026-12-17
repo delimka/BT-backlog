@@ -1,12 +1,12 @@
-import { apiBaseUrl, webSettings, type WebEnv } from '../config';
+import { apiBaseUrl, webSettings, type WebConfigRoot } from '../config';
 
 /** Stream the API response without buffering. Cancellation at either browser boundary closes upstream. */
-export async function proxyRunStream(request: Request, id: string, fetchImpl: typeof fetch = fetch, env?: WebEnv): Promise<Response> {
+export async function proxyRunStream(request: Request, id: string, fetchImpl: typeof fetch = fetch, config?: WebConfigRoot): Promise<Response> {
   let settings: ReturnType<typeof webSettings>;
   let baseUrl: string;
   try {
-    settings = webSettings(env);
-    baseUrl = apiBaseUrl(env);
+    settings = webSettings(config);
+    baseUrl = apiBaseUrl(config);
   } catch {
     return Response.json({ message: 'The web app\'s settings are invalid; see docs/settings.md.' }, { status: 503 });
   }

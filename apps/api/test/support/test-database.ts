@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Kysely } from 'kysely';
 import { Client } from 'pg';
-import { findWorkspaceRoot, loadRootEnv, readApiConfig, type ApiConfig } from '../../src/config';
+import { CONFIG_FILE_NAME, findWorkspaceRoot, loadRootEnv, readApiConfig, type ApiConfig } from '../../src/config';
 import { createKysely } from '../../src/database/kysely';
 import type { Database } from '../../src/database/schema';
+import { testDatabaseEnv } from './test-settings';
 
 export const DATABASE_SETUP_HINT =
   'Database tests need the Docker database: copy .env.example to .env, fill in the values, ' +
@@ -23,7 +24,8 @@ export async function requireTestDatabase(start: string): Promise<ApiConfig> {
   loadRootEnv(start);
   let config: ApiConfig;
   try {
-    config = readApiConfig(process.env);
+    // The developer's configuration file is not read: tests use the defaults and their own temporary files.
+    config = readApiConfig(testDatabaseEnv(), {}, CONFIG_FILE_NAME);
   } catch (error) {
     const root = findWorkspaceRoot(start);
     const noEnvFile = root !== undefined && !existsSync(join(root, '.env')) ? ' No .env file found.' : '';

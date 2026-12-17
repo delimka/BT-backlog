@@ -35,6 +35,10 @@ export type Provider = (typeof PROVIDERS)[number];
 export const RUN_STATUSES = ['running', 'succeeded', 'failed', 'cancelled'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
+/** Who set the usage threshold of an app run (migration 0008): the app's setting, the agent profile, or the runtime. */
+export const QUOTA_THRESHOLD_SOURCES = ['app', 'profile', 'runtime'] as const;
+export type QuotaThresholdSource = (typeof QUOTA_THRESHOLD_SOURCES)[number];
+
 export const APPROVAL_DECISIONS = ['approved', 'rejected'] as const;
 export type ApprovalDecision = (typeof APPROVAL_DECISIONS)[number];
 

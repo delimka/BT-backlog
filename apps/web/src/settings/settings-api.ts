@@ -7,8 +7,11 @@ export interface ApiSetting {
   unit: string;
   group: string;
   scope: 'restart' | 'runtime';
-  kind: 'integer' | 'text' | 'choice' | 'absolutePath' | 'relativePath' | 'fileName';
-  env: string;
+  kind: 'integer' | 'optionalInteger' | 'text' | 'choice' | 'absolutePath' | 'relativePath' | 'fileName';
+  /** The environment variable, for the database values that stay in `.env`; null for the file's settings. */
+  env: string | null;
+  /** Where to change it: `api.pollIntervalMs` in the configuration file, or the variable. */
+  place: string;
   min: number | null;
   max: number | null;
   choices: string[] | null;
@@ -16,14 +19,25 @@ export interface ApiSetting {
   isSet: boolean;
   value: string | number | null;
   default: string | number | null;
-  source: 'default' | 'environment' | 'database';
+  source: 'default' | 'file' | 'environment';
+  /** A restart setting whose value in the file applies after a restart. */
+  pending: { value: string | number | null } | null;
+  /** The last change made on the settings page, while the file still holds that value. */
   changedAt: string | null;
   changedBy: string | null;
+  /** Only for the usage threshold: what applies while it is not set. */
+  fallback: { value: number | null; from: 'profile' | 'runtime'; error: string | null } | null;
 }
 
-export const listSettings = () => callApi<ApiSetting[]>('GET', '/settings');
-/** Saves one run-time setting; null goes back to its start value. */
-export const saveSetting = (key: string, value: string | null) => callApi<ApiSetting[]>('PATCH', '/settings', { values: { [key]: value } });
+/** `GET /settings`: the configuration file and every setting. */
+export interface ApiSettings {
+  file: { path: string; exists: boolean; error: string | null };
+  settings: ApiSetting[];
+}
+
+export const listSettings = () => callApi<ApiSettings>('GET', '/settings');
+/** Saves one run-time setting into the configuration file; null goes back to its default. */
+export const saveSetting = (key: string, value: string | null) => callApi<ApiSettings>('PATCH', '/settings', { values: { [key]: value } });
 
 /** The run-time setting `key` from a settings list, when it is a number. */
 export function numberSetting(settings: readonly ApiSetting[], key: string): number | undefined {

@@ -1,26 +1,30 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REPO_ROOT, SCRIPT_SETTINGS, ScriptConfigError, scriptSettings } from '../lib/config.ts';
+import { configFilePath, REPO_ROOT, SCRIPT_SETTINGS, ScriptConfigError, scriptSettingPlace, scriptSettings } from '../lib/config.ts';
 
 describe('script settings', () => {
-  it('uses the defaults and reads overrides', () => {
+  it('uses the defaults and reads the file\'s scripts section', () => {
     expect(scriptSettings({})).toEqual({ commandTimeoutMs: 600000, queryTimeoutMs: 30000, backupFolder: 'backups', databaseService: 'db' });
-    expect(scriptSettings({ BT_DB_QUERY_TIMEOUT_MS: '5000', BT_BACKUP_FOLDER: 'dumps/daily', BT_DB_SERVICE: 'postgres' }))
+    expect(scriptSettings({ about: 'note', api: {}, scripts: { queryTimeoutMs: 5000, backupFolder: { value: 'dumps/daily', about: 'x' }, databaseService: 'postgres' } }))
       .toMatchObject({ queryTimeoutMs: 5000, backupFolder: 'dumps/daily', databaseService: 'postgres' });
+    expect(configFilePath({})).toBe(join(REPO_ROOT, 'backlog.config.json'));
   });
 
-  it.each([['BT_DB_COMMAND_TIMEOUT_MS', '10'], ['BT_DB_QUERY_TIMEOUT_MS', 'later'], ['BT_BACKUP_FOLDER', '../outside'], ['BT_DB_SERVICE', 'db; rm']])(
-    'refuses %s=%s naming the variable', (name, value) => {
-      expect(() => scriptSettings({ [name]: value })).toThrow(ScriptConfigError);
-      expect(() => scriptSettings({ [name]: value })).toThrow(name);
+  it.each([['commandTimeoutMs', 10], ['queryTimeoutMs', 'later'], ['backupFolder', '../outside'], ['databaseService', 'db; rm'], ['queryTimeoutMS', 5000]])(
+    'refuses scripts.%s = %j naming the setting', (key, value) => {
+      expect(() => scriptSettings({ scripts: { [key]: value } })).toThrow(ScriptConfigError);
+      expect(() => scriptSettings({ scripts: { [key]: value } })).toThrow(`scripts.${key}`);
     },
   );
 
-  it('is documented in docs/settings.md with every default', () => {
+  it('is listed in backlog.config.example.json and docs/settings.md with every default', () => {
     const doc = readFileSync(join(REPO_ROOT, 'docs', 'settings.md'), 'utf8');
-    for (const spec of Object.values(SCRIPT_SETTINGS)) {
-      expect(doc).toMatch(new RegExp(`\\| \`${spec.env}\` \\|[^\\n]*\\| \`${String(spec.default)}\` \\|`));
+    const example = JSON.parse(readFileSync(join(REPO_ROOT, 'backlog.config.example.json'), 'utf8')) as { scripts: Record<string, { value: unknown }> };
+    expect(Object.keys(example.scripts).sort()).toEqual(Object.keys(SCRIPT_SETTINGS).sort());
+    for (const [key, spec] of Object.entries(SCRIPT_SETTINGS)) {
+      expect(example.scripts[key]?.value, key).toBe(spec.default);
+      expect(doc).toMatch(new RegExp(`\\| \`${scriptSettingPlace(key)}\` \\|[^\\n]*\\| \`${String(spec.default)}\` \\|`));
     }
   });
 });

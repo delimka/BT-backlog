@@ -23,3 +23,6 @@ backups/
 *.log
 .DS_Store
 Thumbs.db
+
+# The app's settings (backlog.config.example.json lists them all)
+backlog.config.json
