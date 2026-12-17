@@ -74,7 +74,15 @@ export interface HandoffHistoryTable {
 
 export interface RunsTable {
   id: Id;
-  taskId: ColumnType<string, string, never>;
+  taskId: ColumnType<string | null, string | null, never>;
+  projectId: string | null;
+  origin: Generated<'app' | 'external'>;
+  externalRunId: string | null;
+  directoryKey: string | null;
+  providerOrder: Generated<string[]>;
+  permissions: ColumnType<Record<string, unknown> | null, string | null | undefined, never>;
+  lastEventAt: Date | null;
+  lastActivityAt: Date | null;
   startProvider: ColumnType<Provider, Provider, never>;
   /** The provider working now; differs from startProvider after a switch. */
   provider: Provider;
@@ -131,6 +139,7 @@ export interface ApprovalsTable {
 }
 
 export interface Database {
+  runSettings: { singleton: Generated<boolean>; value: ColumnType<unknown, string, string> };
   projects: ProjectsTable;
   roles: RolesTable;
   tasks: TasksTable;

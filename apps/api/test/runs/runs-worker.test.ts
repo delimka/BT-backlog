@@ -68,7 +68,7 @@ describe('RunsWorker', () => {
     expect((await listRunEvents(testDb.db, runId)).map((event) => event.sequence)).toEqual([1, 2, 3, 4]);
     const run = await getRun(testDb.db, runId);
     expect(run).toMatchObject({ status: 'succeeded', provider: 'codex', finalMessage: 'Done', eventsRead: 4 });
-    expect((await getTask(testDb.db, run!.taskId))?.status).toBe('review');
+    expect((await getTask(testDb.db, run!.taskId!))?.status).toBe('review');
   });
 
   it('re-reading stored lines duplicates nothing; a rewritten line fails the run', async () => {

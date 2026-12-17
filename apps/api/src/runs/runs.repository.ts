@@ -36,7 +36,7 @@ export async function finishRun(db: Kysely<Database>, id: string, result: RunRes
   return db
     .updateTable('runs')
     // The database clock, like started_at: the host clock can be behind the database's.
-    .set({ ...result, finishedAt: sql<Date>`now()` })
+    .set({ ...result, finishedAt: sql<Date>`greatest(now(), started_at)` })
     .where('id', '=', id)
     .where('status', '=', 'running')
     .returningAll()
@@ -91,7 +91,7 @@ export type StartRunResult =
 export async function startRun(db: Kysely<Database>, input: RunStart): Promise<StartRunResult> {
   try {
     return await db.transaction().execute(async (trx): Promise<StartRunResult> => {
-      const task = await trx.selectFrom('tasks').select('status').where('id', '=', input.taskId).forUpdate().executeTakeFirst();
+      const task = await trx.selectFrom('tasks').select(['status', 'projectId']).where('id', '=', input.taskId).forUpdate().executeTakeFirst();
       if (task === undefined) return { outcome: 'task_not_found' };
       const running = await trx
         .selectFrom('runs')
@@ -103,7 +103,7 @@ export async function startRun(db: Kysely<Database>, input: RunStart): Promise<S
       if (!RUNNABLE_STATUSES.includes(task.status)) return { outcome: 'not_runnable', status: task.status };
       const run = await trx
         .insertInto('runs')
-        .values({ ...input, provider: input.startProvider })
+        .values({ ...input, projectId: task.projectId, provider: input.startProvider })
         .returningAll()
         .executeTakeFirstOrThrow();
       const updated = await trx
@@ -133,6 +133,11 @@ export async function setRunPid(db: Kysely<Database>, id: string, pid: number): 
 
 export async function listRunsForTask(db: Kysely<Database>, taskId: string): Promise<Run[]> {
   return db.selectFrom('runs').selectAll().where('taskId', '=', taskId).orderBy('id', 'desc').execute();
+}
+
+/** Every run recorded for the project, app-started and external, linked or not, newest first. */
+export async function listRunsForProject(db: Kysely<Database>, projectId: string): Promise<Run[]> {
+  return db.selectFrom('runs').selectAll().where('projectId', '=', projectId).orderBy('startedAt', 'desc').orderBy('id', 'desc').execute();
 }
 
 export async function listRunningRuns(db: Kysely<Database>): Promise<Run[]> {
@@ -166,6 +171,7 @@ export async function storeRunEvents(
   runId: string,
   events: ParsedEvent[],
   nextOffset: number,
+  activityAt?: Date,
 ): Promise<{ conflicts: number[] }> {
   return db.transaction().execute(async (trx) => {
     const conflicts: number[] = [];
@@ -197,6 +203,8 @@ export async function storeRunEvents(
       .set((eb) => ({
         eventsOffset: String(nextOffset),
         eventsRead: eb('eventsRead', '+', events.length),
+        lastEventAt: events.filter((event) => event.readable).at(-1)?.eventTime,
+        ...(activityAt === undefined ? {} : { lastActivityAt: activityAt }),
         ...(provider === undefined ? {} : { provider }),
       }))
       .where('id', '=', runId)
@@ -214,7 +222,7 @@ export async function completeRun(
 ): Promise<Run | undefined> {
   return db.transaction().execute(async (trx) => {
     const run = await finishRun(trx, id, result);
-    if (run !== undefined && taskStatus !== undefined) {
+    if (run !== undefined && run.taskId !== null && taskStatus !== undefined) {
       await trx.updateTable('tasks').set({ status: taskStatus }).where('id', '=', run.taskId).execute();
     }
     return run;

@@ -1,3 +1,4 @@
+import { DEFAULT_RUN_SETTINGS } from './run-settings';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 
 /** The runtime's event schema this API reads (the runtime's `references/runner.md`, "Run events"). */
@@ -53,10 +54,10 @@ export interface EventsChunk {
 }
 
 /** At most this many bytes per read, so one large file cannot hold the worker for long. */
-export const MAX_READ_BYTES = 1 << 20;
+export const MAX_READ_BYTES = DEFAULT_RUN_SETTINGS.maxReadBytes;
 
 /** Reads complete lines written after `offset`. A missing file reads as no lines (the runtime has not started). */
-export function readEventLines(path: string, offset: number): EventsChunk {
+export function readEventLines(path: string, offset: number, maxReadBytes = DEFAULT_RUN_SETTINGS.maxReadBytes): EventsChunk {
   let descriptor: number;
   try {
     descriptor = openSync(path, 'r');
@@ -66,7 +67,7 @@ export function readEventLines(path: string, offset: number): EventsChunk {
   try {
     const size = fstatSync(descriptor).size;
     if (size <= offset) return { lines: [], nextOffset: offset };
-    const buffer = Buffer.alloc(Math.min(size - offset, MAX_READ_BYTES));
+    const buffer = Buffer.alloc(Math.min(size - offset, maxReadBytes));
     const count = readSync(descriptor, buffer, 0, buffer.length, offset);
     const data = buffer.subarray(0, count);
     const end = data.lastIndexOf(0x0a);
@@ -79,7 +80,7 @@ export function readEventLines(path: string, offset: number): EventsChunk {
 }
 
 /** The last non-empty line of a text file (the runtime's own output), at most `limit` characters. */
-export function lastLine(path: string, limit = 500): string | null {
+export function lastLine(path: string, limit = DEFAULT_RUN_SETTINGS.logLineLimit, readBytes = DEFAULT_RUN_SETTINGS.logReadBytes): string | null {
   let descriptor: number;
   try {
     descriptor = openSync(path, 'r');
@@ -88,7 +89,7 @@ export function lastLine(path: string, limit = 500): string | null {
   }
   try {
     const size = fstatSync(descriptor).size;
-    const length = Math.min(size, 64 * 1024);
+    const length = Math.min(size, readBytes);
     const buffer = Buffer.alloc(length);
     readSync(descriptor, buffer, 0, length, size - length);
     const line = buffer

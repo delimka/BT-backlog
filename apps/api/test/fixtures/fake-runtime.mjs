@@ -52,6 +52,13 @@ if (scenario === 'odd') {
   seq += 2;
 }
 if (scenario === 'slow') sleep(2500);
+// Writes steadily for a few seconds, so a test can restart the API while lines arrive.
+if (scenario === 'stream') {
+  for (let step = 1; step <= Number(process.env.FAKE_RUNTIME_STEPS ?? 60); step += 1) {
+    emit({ type: 'progress', provider: start, attempt: 1, kind: 'message', text: `Step ${step}` });
+    sleep(50);
+  }
+}
 if (scenario === 'handoff') {
   setHandoff('Done', 'Wrote the parser');
   setHandoff('Next steps', 'Write the report');

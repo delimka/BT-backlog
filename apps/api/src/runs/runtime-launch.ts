@@ -1,3 +1,4 @@
+import { DEFAULT_RUN_SETTINGS, type RunSettings } from './run-settings';
 import { randomUUID } from 'node:crypto';
 import type { SpawnOptions } from 'node:child_process';
 import { join } from 'node:path';
@@ -8,9 +9,8 @@ import type { Provider } from '../database/vocabulary';
  * Where a run's files live in the project repository. The runtime keeps its runs in `docs/.agent-runs/`, which its
  * `--init` adds to `.gitignore` together with `docs/HANDOFF.md`; the API writes only inside that ignored folder.
  */
-export const HANDOFF_FILE = join('docs', 'HANDOFF.md');
-export const RUNS_FOLDER = join('docs', '.agent-runs');
-const BACKLOG_FOLDER = 'backlog';
+export const HANDOFF_FILE = DEFAULT_RUN_SETTINGS.handoffFile;
+export const RUNS_FOLDER = DEFAULT_RUN_SETTINGS.runsFolder;
 
 export interface RunPaths {
   /** The runtime's `--run-id`: the run folder's name. */
@@ -29,16 +29,16 @@ export interface RunPaths {
   taskFileArgument: string;
 }
 
-export function newRunPaths(repository: string, runId = `backlog-${randomUUID().replaceAll('-', '')}`): RunPaths {
-  const backlogArgument = [RUNS_FOLDER.replaceAll('\\', '/'), BACKLOG_FOLDER, runId].join('/');
+export function newRunPaths(repository: string, runId = `backlog-${randomUUID().replaceAll('-', '')}`, settings: RunSettings = DEFAULT_RUN_SETTINGS): RunPaths {
+  const backlogArgument = [settings.runsFolder.replaceAll('\\', '/'), settings.backlogFolder, runId].join('/');
   return {
     runId,
-    runDirectory: join(repository, RUNS_FOLDER, runId),
-    eventsFile: join(repository, RUNS_FOLDER, runId, 'events.jsonl'),
+    runDirectory: join(repository, settings.runsFolder, runId),
+    eventsFile: join(repository, settings.runsFolder, runId, settings.eventsFile),
     backlogDirectory: join(repository, backlogArgument),
-    logFile: join(repository, backlogArgument, 'runtime.log'),
-    taskFile: join(repository, backlogArgument, 'task.md'),
-    taskFileArgument: `${backlogArgument}/task.md`,
+    logFile: join(repository, backlogArgument, settings.logFile),
+    taskFile: join(repository, backlogArgument, settings.taskFile),
+    taskFileArgument: `${backlogArgument}/${settings.taskFile}`,
   };
 }
 

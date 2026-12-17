@@ -6,7 +6,7 @@ import { KYSELY } from '../database/database.module';
 import type { Database, Run, RunEvent } from '../database/schema';
 import { PROVIDERS } from '../database/vocabulary';
 import { getTask } from '../tasks/tasks.repository';
-import { getRun, listRunEventsAfter, listRunsForTask } from './runs.repository';
+import { getRun, listRunEventsAfter, listRunsForProject, listRunsForTask } from './runs.repository';
 import { RunsWorker, type StartedRun } from './runs.worker';
 import { RunsStream } from './runs.stream';
 
@@ -62,6 +62,16 @@ export class RunsController {
     const taskId = parseId(id);
     if (taskId === undefined || (await getTask(this.db, taskId)) === undefined) throw taskNotFound(id);
     return listRunsForTask(this.db, taskId);
+  }
+
+  /** The project's runs, including runs started outside the app and runs not linked to a task, newest first. */
+  @Get('projects/:id/runs')
+  async listForProject(@Param('id') id: string): Promise<Run[]> {
+    const projectId = parseId(id);
+    const project = projectId === undefined ? undefined
+      : await this.db.selectFrom('projects').select('id').where('id', '=', projectId).executeTakeFirst();
+    if (project === undefined) throw new NotFoundException(`Project ${id} not found`);
+    return listRunsForProject(this.db, project.id);
   }
 
   @Get('runs/:id')

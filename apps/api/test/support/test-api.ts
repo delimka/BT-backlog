@@ -16,6 +16,8 @@ export interface TestApi {
   baseUrl: string;
   testDb: TestDatabase;
   request(method: string, path: string, body?: unknown, rawBody?: string): Promise<ApiResponse>;
+  /** Stops the API and starts a new one on the same database, as a restart does. */
+  restart(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -34,12 +36,12 @@ export async function startTestApi(start: string, runs?: RunsConfig): Promise<Te
     await testDb.drop();
     throw error;
   }
-  const { port } = (app.getHttpServer() as { address(): AddressInfo }).address();
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const running = app;
+  const urlOf = (started: INestApplication) => `http://127.0.0.1:${(started.getHttpServer() as { address(): AddressInfo }).address().port}`;
+  let baseUrl = urlOf(app);
+  let running = app;
 
   return {
-    baseUrl,
+    get baseUrl() { return baseUrl; },
     testDb,
     async request(method, path, body, rawBody) {
       const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
@@ -57,6 +59,14 @@ export async function startTestApi(start: string, runs?: RunsConfig): Promise<Te
         // Not JSON: keep the text so the test can show what came back.
       }
       return { status: response.status, body: parsed, text };
+    },
+    async restart() {
+      await running.close();
+      running = await startServer(
+        { port: 0, database: { ...config.database, database: testDb.name }, ...(runs === undefined ? {} : { runs }) },
+        { logLevel: 'silent' },
+      );
+      baseUrl = urlOf(running);
     },
     async close() {
       await running.close();
