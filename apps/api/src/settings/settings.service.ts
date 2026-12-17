@@ -43,7 +43,7 @@ export class SettingsService {
     try {
       await save;
     } catch (error) {
-      // The file itself is invalid: the owner fixes it by hand first (409), which the page shows.
+      // The file itself is invalid, or was edited while saving: the owner fixes it or saves again (409); the page shows it.
       if (error instanceof ConfigError) throw new ConflictException(error.message);
       throw error;
     }

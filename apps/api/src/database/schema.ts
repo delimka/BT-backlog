@@ -118,6 +118,10 @@ export interface RunsTable {
   quotaThresholdSource: ColumnType<QuotaThresholdSource | null, QuotaThresholdSource | null | undefined, never>;
   /** An external run ended without a final event; the worker reopens it if its events file grows again. */
   endedWithoutFinalEvent: Generated<boolean>;
+  /** The local model's summary of the run (migration 0009), the model that wrote it and when; all null before one. */
+  summary: ColumnType<string | null, never, string | null>;
+  summaryModel: ColumnType<string | null, never, string | null>;
+  summaryAt: ColumnType<Date | null, never, Date | null>;
 }
 
 export interface RunEventsTable {

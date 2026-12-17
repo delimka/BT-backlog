@@ -6,6 +6,7 @@ import { InputErrorFilter } from './common/input-error.filter';
 import type { ApiConfig } from './config';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { HelperModule } from './helper/helper.module';
 import { ProjectsModule } from './projects/projects.module';
 import { RunsModule } from './runs/runs.module';
 import { SettingsModule } from './settings/settings.module';
@@ -30,6 +31,7 @@ export class AppModule {
         TasksModule,
         ApprovalsModule,
         RunsModule.forRoot({ runtimeEntry: config.runtimeEntry }),
+        HelperModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: InputErrorFilter }],
     };

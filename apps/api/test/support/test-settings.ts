@@ -13,7 +13,8 @@ const DATABASE_VARIABLES = ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB',
 export type TestFileValues = Record<string, unknown>;
 
 export function testDatabaseEnv(): Record<string, string | undefined> {
-  const database = Object.fromEntries(DATABASE_VARIABLES.map((name) => [name, process.env[name]]));
+  // Unset variables are left out, so the placeholders below apply when `.env` was not loaded (tests without a database).
+  const database = Object.fromEntries(DATABASE_VARIABLES.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
   return { POSTGRES_USER: 'test', POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'test', ...database };
 }
 

@@ -20,7 +20,7 @@ import type { SettingsFile } from './settings-file';
 /** Changes are attributed to the owner: the app has one user and no login, as approval decisions are. */
 export const CHANGED_BY_OWNER = DECIDED_BY_OWNER;
 
-type Value = string | number | null;
+type Value = string | number | boolean | null;
 
 /** What decides the usage threshold while the app's setting is empty (owner decision 2026-12-17). */
 export interface ThresholdFallback {

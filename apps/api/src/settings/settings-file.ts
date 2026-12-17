@@ -1,7 +1,9 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import { InputError } from '../common/input';
 import {
   API_SECTION,
   ConfigError,
+  crossSettingProblems,
   DEFAULT_RUN_SETTINGS,
   fileSettings,
   readConfigFile,
@@ -86,12 +88,25 @@ export class SettingsFile {
     return { ...DEFAULT_RUN_SETTINGS, ...Object.fromEntries(set) } as RunSettings;
   }
 
+  /** The file's text now; null when it does not exist. */
+  private text(): string | null {
+    try {
+      return readFileSync(this.path, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw new ConfigError(`${this.path} cannot be read: ${(error as Error).message}`);
+    }
+  }
+
   /**
    * Writes checked run-time values into the file (null: back to the default) and returns what changed. The rest of
    * the file is kept as it is, `about` notes included. `beforeWrite` runs before the file is replaced; if it throws,
-   * the file is not written. A file that is invalid now is not written: the problem would stay hidden in it.
+   * the file is not written. A file that is invalid now is not written: the problem would stay hidden in it. Values
+   * that break a rule between settings (`crossSettingProblems`) are refused, naming the setting. A file edited by
+   * hand while the save ran is not overwritten: the save fails and the owner saves again.
    */
   async write(changes: ReadonlyMap<RuntimeSettingKey, unknown>, beforeWrite: (changed: FileChange[]) => Promise<void>): Promise<FileChange[]> {
+    const before = this.text();
     const root = readConfigFile(this.path);
     const { values, problems } = fileSettings(root);
     if (problems.length > 0) throw new ConfigError(`Fix ${this.path} first: ${problems.join('; ')}`);
@@ -108,7 +123,11 @@ export class SettingsFile {
     }
     if (changed.length === 0) return changed;
     root[API_SECTION] = section;
+    // The rule names one setting; when this save changed another one (turned the permission off), name that one.
+    const broken = crossSettingProblems(fileSettings(root).values)[0];
+    if (broken !== undefined) throw new InputError(changes.has(broken.key as RuntimeSettingKey) ? broken.key : changed[0]!.key, broken.message);
     await beforeWrite(changed);
+    if (this.text() !== before) throw new ConfigError(`${this.path} was changed while the setting was saved; nothing was saved, so save it again`);
     writeFileAtomic(this.path, `${JSON.stringify(root, null, 2)}\n`);
     this.stamp = undefined;
     return changed;

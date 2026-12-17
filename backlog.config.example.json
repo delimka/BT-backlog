@@ -136,6 +136,42 @@
     "profileFile": {
       "value": "profile.json",
       "about": "Agent profile written for an app run"
+    },
+    "helperEnabled": {
+      "value": false,
+      "about": "Local model helper for run summaries and handoff drafts, through Ollama (true or false). Install a model first: ollama pull <model>"
+    },
+    "helperUrl": {
+      "value": "http://127.0.0.1:11434",
+      "about": "Ollama address. Must be on this computer unless helperAllowRemote is true"
+    },
+    "helperAllowRemote": {
+      "value": false,
+      "about": "Allow an Ollama address on another computer (true or false); run data is sent to it"
+    },
+    "helperModel": {
+      "value": "qwen2.5-coder:7b",
+      "about": "Local model name, as ollama list shows it"
+    },
+    "helperTimeoutMs": {
+      "value": 180000,
+      "about": "Time a local model request may take, model loading included (ms)"
+    },
+    "helperContextTokens": {
+      "value": 4096,
+      "about": "Local model context size, Ollama num_ctx (tokens). Larger values need more video memory"
+    },
+    "helperMaxInputChars": {
+      "value": 8000,
+      "about": "Longest input given to the local model (characters); keep it within the context size"
+    },
+    "helperMaxOutputTokens": {
+      "value": 512,
+      "about": "Longest local model answer, Ollama num_predict (tokens)"
+    },
+    "helperRunEvents": {
+      "value": 20,
+      "about": "Last run events given to the local model with a run (events)"
     }
   },
   "web": {
@@ -158,6 +194,10 @@
     "recentDecisions": {
       "value": 20,
       "about": "Decided approvals shown on the approvals page (requests)"
+    },
+    "helperPollMs": {
+      "value": 1000,
+      "about": "How often a page asks for the local model's progress (ms)"
     }
   },
   "scripts": {

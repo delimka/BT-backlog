@@ -61,7 +61,7 @@ export class ConfigError extends Error {
 
 /** Restart settings are read once at start; run-time settings are read again on every use. */
 export type SettingScope = 'restart' | 'runtime';
-export type SettingGroup = 'server' | 'database' | 'runs' | 'discovery' | 'live' | 'files';
+export type SettingGroup = 'server' | 'database' | 'runs' | 'discovery' | 'live' | 'files' | 'helper';
 
 interface SpecBase {
   label: string;
@@ -87,7 +87,11 @@ export type SettingSpec =
   /** A path inside a workspace, with forward or back slashes, never leaving it. */
   | (SpecBase & { kind: 'relativePath'; default: string })
   /** A single file or folder name. */
-  | (SpecBase & { kind: 'fileName'; default: string });
+  | (SpecBase & { kind: 'fileName'; default: string })
+  /** On or off: `true` or `false` (the text "true" or "false" from a form). */
+  | (SpecBase & { kind: 'boolean'; default: boolean })
+  /** An http or https address without user name, query or fragment; stored without a trailing slash. */
+  | (SpecBase & { kind: 'url'; default: string });
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -143,10 +147,25 @@ export const SETTINGS = {
   taskFile: { kind: 'fileName', label: 'Task file written for an app run', unit: '', scope: 'runtime', group: 'files', default: 'task.md' },
   logFile: { kind: 'fileName', label: 'Runtime output file of an app run', unit: '', scope: 'runtime', group: 'files', default: 'runtime.log' },
   profileFile: { kind: 'fileName', label: 'Agent profile written for an app run', unit: '', scope: 'runtime', group: 'files', default: 'profile.json' },
+
+  /**
+   * Task 013, owner decision 2026-12-17: a local model served by Ollama writes run summaries and handoff drafts. Off
+   * by default; the address must be on this computer unless `helperAllowRemote` is on (see `crossSettingProblems`).
+   */
+  helperEnabled: { kind: 'boolean', label: 'Local model helper for run summaries and handoff drafts', unit: '', scope: 'runtime', group: 'helper', default: false },
+  helperUrl: { kind: 'url', label: 'Ollama address', unit: '', scope: 'runtime', group: 'helper', default: 'http://127.0.0.1:11434' },
+  helperAllowRemote: { kind: 'boolean', label: 'Allow an Ollama address on another computer', unit: '', scope: 'runtime', group: 'helper', default: false },
+  helperModel: { kind: 'text', label: 'Local model name (as in ollama list)', unit: '', scope: 'runtime', group: 'helper', default: 'qwen2.5-coder:7b' },
+  helperTimeoutMs: { kind: 'integer', label: 'Time a local model request may take', unit: 'ms', scope: 'runtime', group: 'helper', default: 3 * MINUTE, min: SECOND, max: HOUR },
+  helperContextTokens: { kind: 'integer', label: 'Local model context size (num_ctx)', unit: 'tokens', scope: 'runtime', group: 'helper', default: 4096, min: 512, max: 131_072 },
+  helperMaxInputChars: { kind: 'integer', label: 'Longest input given to the local model', unit: 'characters', scope: 'runtime', group: 'helper', default: 8000, min: 500, max: 500_000 },
+  helperMaxOutputTokens: { kind: 'integer', label: 'Longest local model answer (num_predict)', unit: 'tokens', scope: 'runtime', group: 'helper', default: 512, min: 16, max: 16_384 },
+  helperRunEvents: { kind: 'integer', label: 'Last run events given to the local model', unit: 'events', scope: 'runtime', group: 'helper', default: 20, min: 0, max: 1000 },
 } as const satisfies Record<string, SettingSpec>;
 
 export type SettingKey = keyof typeof SETTINGS;
 type ValueOf<S> = S extends { kind: 'integer' } ? number
+  : S extends { kind: 'boolean' } ? boolean
   : S extends { kind: 'optionalInteger' } ? number | null
   : S extends { kind: 'absolutePath' } ? string | null
   : string;
@@ -197,6 +216,18 @@ export function checkSettingValue(key: SettingKey, value: unknown, fromText = fa
   const spec = settingSpec(key);
   const text = typeof value === 'string' ? value.trim() : undefined;
   switch (spec.kind) {
+    case 'boolean':
+      if (typeof value === 'boolean') return value;
+      if (fromText && (text === 'true' || text === 'false')) return text === 'true';
+      throw new SettingValueError(`${spec.label} must be true or false`);
+    case 'url': {
+      const url = text === undefined || text === '' || text.includes('\0') ? undefined : URL.parse(text);
+      if (url === null || url === undefined || !['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' ||
+          url.search !== '' || url.hash !== '') {
+        throw new SettingValueError(`${spec.label} must be an http or https address without a user name, query or fragment`);
+      }
+      return url.href.replace(/\/+$/, '');
+    }
     case 'integer':
       return wholeNumber(spec, value, fromText);
     case 'optionalInteger':
@@ -226,6 +257,34 @@ export function checkSettingValue(key: SettingKey, value: unknown, fromText = fa
       return text;
     }
   }
+}
+
+/** Whether an address points at this computer: `localhost`, 127.0.0.0/8 or `[::1]`. */
+export function isLoopbackUrl(address: string): boolean {
+  const url = URL.parse(address);
+  if (url === null) return false;
+  const host = url.hostname.toLowerCase();
+  return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+}
+
+/** A rule between settings that a value breaks: the setting to change and why. */
+export interface CrossSettingProblem {
+  key: SettingKey;
+  message: string;
+}
+
+/**
+ * Rules between settings, checked on the values in effect (`values` over the defaults): the local model's address
+ * must be on this computer unless the owner allowed another one (task 013).
+ */
+export function crossSettingProblems(values: Partial<Settings>): CrossSettingProblem[] {
+  const url = values.helperUrl ?? SETTINGS.helperUrl.default;
+  const allowRemote = values.helperAllowRemote ?? SETTINGS.helperAllowRemote.default;
+  if (isLoopbackUrl(url) || allowRemote) return [];
+  return [{
+    key: 'helperUrl',
+    message: `${SETTINGS.helperUrl.label} must be on this computer (localhost, 127.0.0.1 or [::1]) unless ${API_SECTION}.helperAllowRemote is true`,
+  }];
 }
 
 export type SettingSource = 'default' | 'file' | 'environment';
@@ -343,6 +402,9 @@ export function fileSettings(root: ConfigRoot): { values: Partial<Settings>; pro
     } catch (error) {
       problems.push(`${API_SECTION}.${key}: ${(error as Error).message}`);
     }
+  }
+  if (problems.length === 0) {
+    for (const problem of crossSettingProblems(values as Partial<Settings>)) problems.push(`${API_SECTION}.${problem.key}: ${problem.message}`);
   }
   return { values: values as Partial<Settings>, problems };
 }

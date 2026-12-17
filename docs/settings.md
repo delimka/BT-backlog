@@ -86,6 +86,15 @@ start and names the setting (`api.pollIntervalMs`) or the variable; values are n
 | `api.taskFile` | Task file written for an app run | file name | run start | run time | `task.md` |
 | `api.logFile` | Runtime output file of an app run | file name | run start | run time | `runtime.log` |
 | `api.profileFile` | Agent profile written for an app run | file name | run start | run time | `profile.json` |
+| `api.helperEnabled` | Local model helper for run summaries and handoff drafts | true or false | run page, task page (`helper/`) | run time | `false` |
+| `api.helperUrl` | Ollama address | http or https address on this computer | local model helper | run time | `http://127.0.0.1:11434` |
+| `api.helperAllowRemote` | Allow an Ollama address on another computer | true or false | settings check of `api.helperUrl` | run time | `false` |
+| `api.helperModel` | Local model name (as in ollama list) | text | local model helper | run time | `qwen2.5-coder:7b` |
+| `api.helperTimeoutMs` | Time a local model request may take | ms, 1000-3600000 | local model helper | run time | `180000` |
+| `api.helperContextTokens` | Local model context size (num_ctx) | tokens, 512-131072 | local model helper | run time | `4096` |
+| `api.helperMaxInputChars` | Longest input given to the local model | characters, 500-500000 | local model helper | run time | `8000` |
+| `api.helperMaxOutputTokens` | Longest local model answer (num_predict) | tokens, 16-16384 | local model helper | run time | `512` |
+| `api.helperRunEvents` | Last run events given to the local model | events, 0-1000 | run summary | run time | `20` |
 
 The usage threshold (owner decision 2026-12-17) is not set by default, and then the agent profile's own
 `quota_threshold` applies; without a profile, the runtime's default applies. The settings page shows which one
@@ -95,6 +104,28 @@ agent profile it goes on the command line as `--quota-threshold`; with a profile
 threshold into the run's folder (`api.profileFile`) and passes the copy; write folders in the copy are made
 absolute. The run page shows the threshold the run used and who set it (app setting, agent profile, or the
 runtime's default). Runs started outside the app use the threshold of their own profile or command line.
+
+## Local model helper
+
+The app can ask a local model, served by [Ollama](https://ollama.com) on this computer, for two drafts: a short
+summary of a finished run (run page, stored with the run, can be generated again) and a draft of a task's handoff
+from its latest finished run (task page). The model gets only what the app's database holds about the run or the
+task, cut to `api.helperMaxInputChars`; nothing is sent to a cloud service. A draft can be wrong: the page labels
+it as written by the local model, and a handoff draft is saved only when the owner saves it in the handoff form.
+
+To turn it on:
+
+1. Install Ollama and pull a model, for example `ollama pull qwen2.5-coder:7b`. `ollama list` shows the names.
+2. Set `api.helperEnabled` to `true` on the settings page (or in the file), and `api.helperModel` to the model's
+   name if it is another one.
+
+One request runs at a time; the page shows its progress and can cancel it. The first request after a while also
+loads the model, which can take tens of seconds. The page tells apart: Ollama not reachable, the model not
+installed, the time limit (`api.helperTimeoutMs`), a cancel, and an answer that is not what was asked for.
+`api.helperUrl` must point at this computer (`localhost`, `127.0.0.1` or `[::1]`); another address is refused
+unless `api.helperAllowRemote` is `true`, because run data would leave the computer. Keep `api.helperContextTokens`
+at the default unless a measured need appears: a larger context needs more video memory and runs slower when it
+spills to the processor.
 
 ## Web app
 
@@ -106,6 +137,7 @@ runtime's default). Runs started outside the app use the threshold of their own 
 | `web.streamConnectTimeoutMs` | Time to open the live view stream | ms, 100-60000 | live view proxy | next use | `5000` |
 | `web.streamLifetimeMs` | Longest live view proxy connection | ms, 1000-3600000 | live view proxy | next use | `65000` |
 | `web.recentDecisions` | Decided approvals shown on the approvals page | requests, 1-1000 | approvals page | next use | `20` |
+| `web.helperPollMs` | How often a page asks for the local model's progress | ms, 100-60000 | run page, task page | next use | `1000` |
 
 The web app calls the API on the port the API listens on, `api.apiPort`; after changing it, restart the API.
 The web app's own port is Next.js's `PORT` variable (Next.js default 3000), set in the shell that starts
