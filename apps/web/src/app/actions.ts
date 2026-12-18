@@ -75,6 +75,8 @@ export async function saveSettingAction(key: string, _previous: FormState, formD
   const result = await saveSetting(key, reset ? null : submitted.value);
   if (!result.ok) {
     if (result.field === key) return { status: 'error', errors: { value: result.message }, values: submitted };
+    // 409: the file is invalid or changed while saving. Refresh the page so the alert above the tabs shows the file's state.
+    if (result.status === 409) refreshPages();
     return failure(result, submitted);
   }
   refreshPages();

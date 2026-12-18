@@ -721,3 +721,103 @@ button:disabled {
 .settings-table tbody th {
   font-weight: 400;
 }
+
+/* Settings tabs (task 015): one link per tab, its own address; the active one is underlined and bold. */
+main:has(.settings-page) {
+  max-width: 80rem;
+}
+
+.settings-tabs ul {
+  display: flex;
+  gap: var(--space-xs);
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--color-border);
+  /* A narrow window scrolls the tab row, not the page. */
+  overflow-x: auto;
+}
+
+.settings-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 2.75rem;
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-text);
+  white-space: nowrap;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+
+.settings-tabs a:hover {
+  text-decoration: underline;
+}
+
+/* Inside the scrolling row an outside outline would be cut off. */
+.settings-tabs a:focus-visible {
+  outline-offset: -3px;
+}
+
+.settings-tabs a[aria-current='page'] {
+  border-bottom-color: var(--color-primary);
+  font-weight: 700;
+}
+
+.tab-marker {
+  min-width: 1.5rem;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.settings-panel > h2 {
+  margin-top: var(--space-lg);
+}
+
+.settings-panel h4 {
+  font-size: var(--text-body);
+  margin: var(--space-md) 0 var(--space-sm);
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  column-gap: var(--space-xl);
+}
+
+.settings-grid .setting {
+  max-width: none;
+  gap: var(--space-sm);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.confirm-dialog {
+  max-width: min(32rem, calc(100% - 2 * var(--space-md)));
+  padding: var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.confirm-dialog p {
+  margin: 0 0 var(--space-md);
+}
+
+.confirm-dialog .button-danger {
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}

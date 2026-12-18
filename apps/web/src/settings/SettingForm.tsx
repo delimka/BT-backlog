@@ -1,11 +1,12 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useCallback, useEffect, useRef, useState } from 'react';
 import { formatTime } from '../backlog/time';
 import { FormMessages, SelectField, SubmitButton, TextField } from '../forms/fields';
 import { INITIAL_FORM_STATE, type FormAction } from '../forms/form-state';
 import type { ApiSetting } from './settings-api';
 import { fallbackText, shownValue, sourceText } from './setting-text';
+import { useSettingReport } from './SettingsTabs';
 
 function hint(setting: ApiSetting): string {
   const range = setting.min !== null && setting.max !== null ? ` Allowed: ${setting.min} to ${setting.max}${setting.unit === '' ? '' : ` ${setting.unit}`}.` : '';
@@ -21,9 +22,22 @@ const ON_OFF = [{ value: 'true', label: 'On' }, { value: 'false', label: 'Off' }
 export function SettingForm({ setting, action }: { setting: ApiSetting; action: FormAction }) {
   const [state, formAction] = useActionState(action, INITIAL_FORM_STATE);
   const formId = `setting-${setting.key}`;
-  const value = state.values.value ?? (setting.value === null ? '' : String(setting.value));
+  const saved = setting.value === null ? '' : String(setting.value);
+  const value = state.values.value ?? saved;
+  // Unsaved: the field differs from the value in effect. Checked on input and after every save or page refresh.
+  const form = useRef<HTMLFormElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const check = useCallback(() => {
+    const field = form.current?.elements.namedItem('value');
+    const typed = field instanceof HTMLInputElement || field instanceof HTMLSelectElement ? field.value.trim() : saved;
+    setDirty(typed !== saved);
+  }, [saved]);
+  useEffect(check, [check, state]);
+  useSettingReport(setting.key, setting.label, dirty, state.status === 'error' && state.errors.value !== undefined);
   return (
-    <form action={formAction} noValidate className="form setting">
+    <form ref={form} action={formAction} noValidate className="form setting" onInput={check} onChange={check}
+      // React resets the form after a save; the reset event comes before the fields change, so check after it.
+      onReset={() => { setTimeout(check); }}>
       <FormMessages state={state} formId={formId} labels={{ value: setting.label }} />
       {setting.kind === 'boolean' ? (
         <SelectField key={String(setting.value)} formId={formId} name="value" label={setting.label} hint={hint(setting)} defaultValue={value}
