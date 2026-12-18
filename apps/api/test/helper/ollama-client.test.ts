@@ -1,3 +1,4 @@
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chat, HelperError, type ChatRequest } from '../../src/helper/ollama-client';
@@ -85,6 +86,25 @@ describe('Ollama chat client', () => {
   it('refuses an answer that is not JSON lines or ends before it is done', async () => {
     expect((await failure(chat(request('garbled')))).code).toBe('malformed');
     expect((await failure(chat(request('cut')))).code).toBe('malformed');
+  });
+
+  it('refuses a redirect instead of following it', async () => {
+    // A local server that sends every request on to the fake Ollama: following it would reach another address.
+    const redirecting = createHttpServer((incoming, response) => {
+      incoming.resume();
+      response.writeHead(307, { location: `${ollama.url}/api/chat` }).end();
+    });
+    await new Promise<void>((resolve) => redirecting.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = redirecting.address() as { port: number };
+      const before = ollama.requests.length;
+      const error = await failure(chat(request('qwen2.5-coder:7b', { baseUrl: `http://127.0.0.1:${port}` })));
+      expect(error.code).toBe('failed');
+      expect(error.message).toContain('redirect');
+      expect(ollama.requests.length).toBe(before);
+    } finally {
+      await new Promise<void>((resolve) => redirecting.close(() => resolve()));
+    }
   });
 
   it('reports an error Ollama sends in the middle of the answer', async () => {

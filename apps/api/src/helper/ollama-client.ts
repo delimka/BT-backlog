@@ -92,10 +92,16 @@ export async function chat(request: ChatRequest): Promise<ChatResult> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      // Never follow a redirect: it could send the request to an address the URL setting does not allow.
+      redirect: 'manual',
       signal,
     });
   } catch (error) {
     throw interrupted(error, request.signal, timeout, request.timeoutMs, `Ollama is not reachable at ${request.baseUrl}`);
+  }
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new HelperError('failed', `The server at ${request.baseUrl} answered with a redirect, which the helper does not follow: set the Ollama address itself.`);
   }
   if (!response.ok) {
     const message = await errorText(response);
