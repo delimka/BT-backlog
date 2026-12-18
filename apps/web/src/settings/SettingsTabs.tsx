@@ -7,9 +7,9 @@ import { attentionText } from './settings-tabs';
 
 /**
  * The settings page's tab links (task 015), one address per tab, with a "needs attention" marker on each, and the
- * prompt that keeps typed values from being lost: choosing another tab while a field differs from its saved value
- * asks first, and closing or reloading the page uses the browser's own prompt. The setting forms report their
- * state here through `useSettingReport`.
+ * prompt that keeps typed values from being lost: choosing another tab, or the browser's Back and Forward (task 016),
+ * while a field differs from its saved value asks first, and closing or reloading the page uses the browser's own
+ * prompt. The setting forms report their state here through `useSettingReport`.
  */
 
 export const PANEL_HEADING_ID = 'settings-panel-heading';
@@ -46,12 +46,34 @@ export const discardQuestion = (labels: readonly string[]) => `Discard unsaved c
 
 const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
+/** Where the owner was going when asked: a tab link, or a history entry (browser Back or Forward). */
+type Leaving = { kind: 'tab'; href: string; tabId: string } | { kind: 'history'; key: string };
+
+/** The browser's Navigation API, where it has one (`window.navigation`); without it Back is not asked about. */
+const navigationApi = (): Navigation | undefined => (typeof window !== 'undefined' && 'navigation' in window ? window.navigation : undefined);
+
+/**
+ * Scrolls the tab row sideways so the active link is inside its visible part (QA 015 L1: at 360 px "Local model" was
+ * out of sight). Only the row's own scroll position changes: the page does not move and focus stays where it is.
+ */
+function revealActiveTab(row: HTMLElement | null): void {
+  const link = row?.querySelector<HTMLElement>('a[aria-current="page"]');
+  if (row == null || link == null) return;
+  const rowBox = row.getBoundingClientRect();
+  const linkBox = link.getBoundingClientRect();
+  if (linkBox.left < rowBox.left) row.scrollLeft -= rowBox.left - linkBox.left;
+  else if (linkBox.right > rowBox.right) row.scrollLeft += linkBox.right - rowBox.right;
+}
+
 export function SettingsTabs({ tabs, current, children }: { tabs: readonly TabLink[]; current: string; children: ReactNode }) {
   const router = useRouter();
   const [reports, setReports] = useState<ReadonlyMap<string, FormReport>>(new Map());
-  const [leaving, setLeaving] = useState<{ href: string; tabId: string } | null>(null);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const row = useRef<HTMLUListElement>(null);
   const focusPanel = useRef(false);
+  /** Set while Discard performs the history move the owner asked for, so it is not asked about again. */
+  const allowHistoryMove = useRef(false);
 
   const report = useCallback<Report>((key, next) => {
     setReports((previous) => {
@@ -78,6 +100,27 @@ export function SettingsTabs({ tabs, current, children }: { tabs: readonly TabLi
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty.length]);
 
+  // Browser Back or Forward with unsaved text: the history move is held and the same question is asked. The Navigation
+  // API lets a page cancel a move between entries of the same document, which every move inside the app is (Next.js
+  // changes pages without loading a document). A move to another site or a full page load cannot be cancelled: the
+  // browser's own prompt above asks then. Without the Navigation API the page is not asked about (docs/settings.md).
+  useEffect(() => {
+    const navigation = navigationApi();
+    if (dirty.length === 0 || navigation === undefined) return undefined;
+    const hold = (event: NavigateEvent) => {
+      if (event.navigationType !== 'traverse' || !event.cancelable || allowHistoryMove.current) return;
+      event.preventDefault();
+      setLeaving({ kind: 'history', key: event.destination.key });
+    };
+    navigation.addEventListener('navigate', hold);
+    return () => navigation.removeEventListener('navigate', hold);
+  }, [dirty.length]);
+
+  // The active tab is visible in the row on load and after every tab change, also in a narrow window.
+  useEffect(() => {
+    revealActiveTab(row.current);
+  }, [current]);
+
   // After choosing a tab, focus lands on the new panel's heading, so a screen reader announces where the owner is.
   useEffect(() => {
     if (!focusPanel.current) return;
@@ -98,31 +141,38 @@ export function SettingsTabs({ tabs, current, children }: { tabs: readonly TabLi
     focusPanel.current = true;
     if (dirty.length === 0) return;
     event.preventDefault();
-    setLeaving({ href: tab.href, tabId: tab.id });
+    setLeaving({ kind: 'tab', href: tab.href, tabId: tab.id });
   };
 
+  // Stay after Back or Forward: the history position never moved, and the dialog returns focus to the field.
   const stay = () => {
-    const tabId = leaving?.tabId;
     focusPanel.current = false;
     dialog.current?.close();
     setLeaving(null);
-    if (tabId !== undefined) document.getElementById(`settings-tab-${tabId}`)?.focus();
+    if (leaving?.kind === 'tab') document.getElementById(`settings-tab-${leaving.tabId}`)?.focus();
   };
 
   const discard = () => {
-    const href = leaving?.href;
     dialog.current?.close();
     setLeaving(null);
-    if (href !== undefined) {
-      focusPanel.current = true;
-      router.push(href);
+    if (leaving === null) return;
+    focusPanel.current = true;
+    if (leaving.kind === 'tab') {
+      router.push(leaving.href);
+      return;
     }
+    const navigation = navigationApi();
+    if (navigation === undefined) return;
+    allowHistoryMove.current = true;
+    const done = () => { allowHistoryMove.current = false; };
+    // The flag lasts until the move is committed or refused; the navigate event comes in between.
+    void (navigation.traverseTo(leaving.key).committed ?? Promise.resolve()).then(done, done);
   };
 
   return (
     <ReportContext value={report}>
       <nav aria-label="Settings sections" className="settings-tabs">
-        <ul>
+        <ul ref={row}>
           {tabs.map((tab) => {
             const active = tab.id === current;
             const count = active ? new Set([...tab.flagged, ...errorKeys]).size : tab.flagged.length;
