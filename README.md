@@ -132,7 +132,9 @@ Values that apply while the app runs (polling and scan intervals, batch sizes, t
 agent profile, the usage threshold and the time limit per attempt) can be changed on the Settings page or in the
 file by hand; either way the next use takes the new value without a restart, and a change made on the page is
 recorded with who made it and when. The others apply after a restart; the page shows them read-only with where to
-change them. Secrets are never shown.
+change them. Secrets are never shown. The page has one tab per part of the app (Runs, External runs, Live view, Run files, Local
+model, Web app, Server and database); [`docs/settings.md`](docs/settings.md#settings-page-tabs) lists which settings
+each tab holds.
 
 ### Local model helper
 

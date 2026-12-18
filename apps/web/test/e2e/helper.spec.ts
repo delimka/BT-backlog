@@ -101,8 +101,8 @@ test('drafts a handoff that is saved only from the handoff form', async ({ page 
 });
 
 test('shows the helper settings with the switch on the settings page', async ({ page }) => {
-  await page.goto('/settings');
-  const group = page.getByRole('region', { name: 'Local model helper' });
+  await page.goto('/settings?tab=local');
+  const group = page.getByRole('region', { name: 'Local model' });
   await expect(group.getByLabel('Local model helper for run summaries and handoff drafts', { exact: true })).toHaveValue('true');
   await expect(group.getByLabel('Ollama address', { exact: true })).toHaveValue(ollama.url);
   await checkAxe(page);

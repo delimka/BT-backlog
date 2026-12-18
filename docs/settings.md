@@ -44,6 +44,29 @@ start and names the setting (`api.pollIntervalMs`) or the variable; values are n
   shows these read-only.
 - Secrets (the database password) are never shown or returned by the API; the page shows only whether they are set.
 
+## Settings page tabs
+
+The settings page (`/settings`) shows one tab at a time, each with its own address (`/settings?tab=local`), so a
+tab can be bookmarked and stays on reload, Back and after a save. The file's path and the "configuration file is
+invalid" alert stay above the tabs. A tab with a problem gets a count marker ("1 needs attention"): a field error on
+the open tab, or a setting the invalid file names. Each setting saves on its own; choosing another tab while a
+field differs from its saved value asks first (Stay or Discard), and closing or reloading the page uses the
+browser's prompt.
+
+Which tab shows a group is set in one place, `apps/web/src/settings/settings-tabs.ts` (`TABS`); a new group needs
+one line there, and a test fails while a group has no tab. A run-time group's restart settings show on the same
+tab as a read-only table.
+
+| Tab | Address `tab=` | Groups |
+|---|---|---|
+| Runs | `runs` | `runs` (with `api.runtimeEntry`, set at start) |
+| External runs | `external` | `discovery` |
+| Live view | `live` | `live` |
+| Run files | `files` | `files` |
+| Local model | `local` | `helper` |
+| Web app | `web` | the web app's settings (`web.*`, `api.apiPort`) |
+| Server and database | `server` | `server`, `database` |
+
 ## API
 
 | Where to set it | Setting | Unit and range | Used by | Applies | Default |
