@@ -2,11 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Kysely } from 'kysely';
-import { Client } from 'pg';
+import { Client, type ClientConfig } from 'pg';
+import { inject } from 'vitest';
 import { CONFIG_FILE_NAME, findWorkspaceRoot, loadRootEnv, readApiConfig, type ApiConfig } from '../../src/config';
 import { createKysely } from '../../src/database/kysely';
 import type { Database } from '../../src/database/schema';
+import type { TestSettings } from './test-run-settings.mjs';
 import { testDatabaseEnv } from './test-settings';
+
+declare module 'vitest' {
+  export interface ProvidedContext {
+    /** The test settings (`test-run-settings.mts`), read once by vitest.config.mts. */
+    testSettings: TestSettings;
+  }
+}
 
 export const DATABASE_SETUP_HINT =
   'Database tests need the Docker database: copy .env.example to .env, fill in the values, ' +
@@ -32,25 +41,45 @@ export async function requireTestDatabase(start: string): Promise<ApiConfig> {
     throw new Error(`${DATABASE_SETUP_HINT}${noEnvFile} ${errorMessage(error)}`);
   }
 
-  const { host, port, user, password, database } = config.database;
-  const client = new Client({
-    host,
-    port,
-    user,
-    password,
-    database,
-    connectionTimeoutMillis: config.database.timeoutMs,
-    query_timeout: config.database.timeoutMs,
-  });
+  const settings = inject('testSettings');
+  // Every test connection waits the test timeout, not the app's own `api.databaseTimeoutMs` (which stays unchanged):
+  // many test files start at once against one database.
+  const testConfig: ApiConfig = { ...config, database: { ...config.database, timeoutMs: settings.databaseTimeoutMs } };
+  const { host, port } = testConfig.database;
   try {
-    await client.connect();
-    await client.query('SELECT 1');
+    await waitForDatabase(testConfig, settings);
   } catch (error) {
     throw new Error(`${DATABASE_SETUP_HINT} Cannot reach PostgreSQL on ${host}:${port}: ${errorMessage(error)}`);
-  } finally {
-    await client.end().catch(() => undefined);
   }
-  return config;
+  return testConfig;
+}
+
+/** Errors a database that was just started, or is busy, gives before it answers: worth another attempt. */
+const TRANSIENT_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', '57P03', '53300']);
+const isTransient = (error: unknown) =>
+  (typeof error === 'object' && error !== null && TRANSIENT_CODES.has(String((error as { code?: unknown }).code))) ||
+  /timeout|Connection terminated/i.test(errorMessage(error));
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits until `SELECT 1` works on the admin connection, trying again after a transient error until the ready timeout
+ * has passed. A container reports healthy before it answers every connection in time, so the first test files after
+ * `docker compose up` otherwise failed with `timeout expired`. A wrong password or database name fails at once.
+ */
+export async function waitForDatabase(config: ApiConfig, settings: Pick<TestSettings, 'databaseReadyTimeoutMs' | 'databaseReadyIntervalMs'>): Promise<void> {
+  const deadline = Date.now() + settings.databaseReadyTimeoutMs;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await admin(config, 'SELECT 1');
+      return;
+    } catch (error) {
+      if (!isTransient(error) || Date.now() + settings.databaseReadyIntervalMs > deadline) {
+        throw new Error(`${errorMessage(error)} (after ${attempt} attempt${attempt === 1 ? '' : 's'})`);
+      }
+      await sleep(settings.databaseReadyIntervalMs);
+    }
+  }
 }
 
 export interface TestDatabase {
@@ -60,13 +89,19 @@ export interface TestDatabase {
   drop(): Promise<void>;
 }
 
+/** A connection to the `postgres` database, which creates and drops the test databases. */
+function adminConnection(config: ApiConfig): ClientConfig {
+  const { timeoutMs, poolSize: _poolSize, ...database } = config.database;
+  return { ...database, database: 'postgres', connectionTimeoutMillis: timeoutMs, query_timeout: timeoutMs };
+}
+
 async function admin(config: ApiConfig, statement: string): Promise<void> {
-  const client = new Client({ ...config.database, database: 'postgres', connectionTimeoutMillis: config.database.timeoutMs });
-  await client.connect();
+  const client = new Client(adminConnection(config));
   try {
+    await client.connect();
     await client.query(statement);
   } finally {
-    await client.end();
+    await client.end().catch(() => undefined);
   }
 }
 

@@ -180,6 +180,29 @@ app, so the settings page does not list them.
 | `scripts.backupFolder` | Folder for backups without a file name | path in the repository | `db:backup` | next command | `backups` |
 | `scripts.databaseService` | Docker Compose service of the database | name | `db:backup`, `db:restore` | next command | `db` |
 
+## Test settings
+
+`pnpm check` and the browser tests read these environment variables when they start; they are not in
+`backlog.config.json`, because they tune the test runs, not the app. Defaults and checks are in one module,
+`apps/api/test/support/test-run-settings.mts`, read by both vitest configurations, the API test database helper and
+the browser tests' API fixture. An invalid value stops the test run and names the variable. Set one for a single
+run, for example `BT_TEST_API_MAX_WORKERS=2 pnpm check` on a slow machine.
+
+| Variable | Meaning | Unit and range | Default |
+|---|---|---|---|
+| `BT_TEST_DB_READY_TIMEOUT_MS` | How long a test file waits for the database to answer `SELECT 1` on the admin connection before it fails | ms, 0-600000 | `30000` |
+| `BT_TEST_DB_READY_INTERVAL_MS` | Pause between two readiness attempts | ms, 10-60000 | `500` |
+| `BT_TEST_DB_TIMEOUT_MS` | Connect and query timeout of every test database connection (the app's own `api.databaseTimeoutMs` is not changed) | ms, 100-600000 | `15000` |
+| `BT_TEST_API_TIMEOUT_MS` | Time limit of one API test | ms, 1000-1800000 | `15000` |
+| `BT_TEST_API_HOOK_TIMEOUT_MS` | Time limit of one API test hook (`beforeAll` waits for, creates and migrates a database) | ms, 1000-1800000 | `120000` |
+| `BT_TEST_API_MAX_WORKERS` | API test files run at the same time | files, 1-64 | empty: vitest's default from the CPU cores |
+| `BT_TEST_SCRIPTS_TIMEOUT_MS` | Time limit of one script test and of its hooks | ms, 1000-1800000 | `120000` |
+
+A database that was just started (`docker compose up -d --wait db`) reports healthy before it answers every
+connection in time, and every API test file creates its own database at once. So each test file first waits until
+the database answers, trying again after a refused or timed-out connection; a wrong password or database name fails
+at once.
+
 ## Not settings
 
 These values are fixed on purpose and are not read from the configuration:
@@ -193,8 +216,8 @@ These values are fixed on purpose and are not read from the configuration:
 - **Data model limits.** Longest accepted text per field (`apps/api/src/common/input.ts`) and database
   constraints are part of the stored data's shape and change only with a migration.
 - **Design tokens and layout** in `apps/web/src/app/globals.css`.
-- **Test fixtures and test configuration** (`test/`, `playwright.config.ts`, `vitest.config.mts`): ports,
-  timeouts and waits used only by tests.
+- **Test fixtures** (`test/`, `playwright.config.ts`): ports, timeouts and waits used only by a single test. The
+  time limits and database waits of whole test runs are the test settings above.
 - **Docker Compose** (`docker-compose.yml`) is its own configuration file; it reads the database values from `.env`.
 - **The configuration file's own location**: `backlog.config.json` at the repository root, or the file the
   `BT_CONFIG_FILE` environment variable names (relative to the repository root). Tests use it to give each test

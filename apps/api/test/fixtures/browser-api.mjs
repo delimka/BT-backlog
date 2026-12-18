@@ -8,6 +8,7 @@ import { CONFIG_FILE_NAME, loadRootEnv, readApiConfig } from '../../dist/config.
 import { createKysely } from '../../dist/database/kysely.js';
 import { migrateToLatest } from '../../dist/database/migrator.js';
 import { startServer } from '../../dist/server.js';
+import { readTestSettings } from '../support/test-run-settings.mts';
 
 const { Client } = pg;
 export const startBrowserApi = async (port, fixtureDirectory) => {
@@ -18,7 +19,7 @@ export const startBrowserApi = async (port, fixtureDirectory) => {
   const fileSettings = { api: { runTimeoutSeconds: 60 } };
   const name = `bt_backlog_test_${randomBytes(8).toString('hex')}`;
   const statement = async (text) => {
-    const client = new Client({ ...database, database: 'postgres', connectionTimeoutMillis: 2000, query_timeout: 2000 });
+    const client = new Client({ ...database, database: 'postgres', connectionTimeoutMillis: database.timeoutMs, query_timeout: database.timeoutMs });
     try { await client.connect(); await client.query(text); }
     finally { await client.end(); }
   };
@@ -31,8 +32,10 @@ export const startBrowserApi = async (port, fixtureDirectory) => {
   };
   const configFile = join(repository, CONFIG_FILE_NAME);
   writeFileSync(configFile, JSON.stringify(fileSettings));
+  const settings = readTestSettings();
   const config = readApiConfig(env, fileSettings, configFile);
-  const { database } = config;
+  // Test connections wait the test timeout (docs/settings.md, test settings), not the app's own database timeout.
+  const database = { ...config.database, timeoutMs: settings.databaseTimeoutMs };
   let app;
   try {
     mkdirSync(join(repository, 'docs'));
@@ -52,7 +55,7 @@ export const startBrowserApi = async (port, fixtureDirectory) => {
       configFile,
       /** Runs one statement in the test database, for state the HTTP API does not set (imported task files). */
       async query(text, values = []) {
-        const client = new Client({ ...testDatabase, connectionTimeoutMillis: 2000, query_timeout: 2000 });
+        const client = new Client({ ...testDatabase, connectionTimeoutMillis: database.timeoutMs, query_timeout: database.timeoutMs });
         try { await client.connect(); return (await client.query(text, values)).rows; }
         finally { await client.end(); }
       },
