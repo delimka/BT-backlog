@@ -51,7 +51,15 @@ tab can be bookmarked and stays on reload, Back and after a save. The file's pat
 invalid" alert stay above the tabs. A tab with a problem gets a count marker ("1 needs attention"): a field error on
 the open tab, or a setting the invalid file names. Each setting saves on its own; choosing another tab while a
 field differs from its saved value asks first (Stay or Discard), and closing or reloading the page uses the
-browser's prompt.
+browser's prompt. On a narrow screen the tab row scrolls sideways to show the open tab.
+
+The browser's Back and Forward ask the same question while a field differs from its saved value. Stay keeps the
+typed text and the place in the history (the move is held, not undone); Discard completes the move. This uses the
+browser's Navigation API, which can hold a move between pages of the app (they share one loaded document). Limits:
+a Back to another site or to a page loaded in full (the settings page opened from a bookmark, then Back) cannot be
+held, so the browser's own leave-page prompt asks instead; a browser without the Navigation API leaves without
+asking; and a browser may let a second Back pass without asking when nothing was clicked or typed on the page since
+the last question (its protection against pages that trap Back).
 
 Which tab shows a group is set in one place, `apps/web/src/settings/settings-tabs.ts` (`TABS`); a new group needs
 one line there, and a test fails while a group has no tab. A run-time group's restart settings show on the same

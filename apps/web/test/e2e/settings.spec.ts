@@ -160,6 +160,22 @@ test('at 360 px the tab row scrolls on its own, the page does not scroll sideway
   await expect(page.getByRole('link', { name: 'Server and database' })).toBeInViewport();
 });
 
+test('at 360 px the active tab is inside the visible part of the tab row on load, without moving the page or focus', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const tab of TABS) {
+    await page.goto(`/settings?tab=${tab.id}`);
+    const active = page.getByRole('link', { name: tab.label, exact: true });
+    await expect(active).toHaveAttribute('aria-current', 'page');
+    // Checked after the page settled: the row scrolls in an effect after the first paint.
+    await expect.poll(async () => page.evaluate(() => {
+      const row = document.querySelector('.settings-tabs ul')!.getBoundingClientRect();
+      const link = document.querySelector('.settings-tabs a[aria-current="page"]')!.getBoundingClientRect();
+      return link.left >= row.left - 0.5 && link.right <= row.right + 0.5;
+    }), { message: `tab ${tab.id}` }).toBe(true);
+    expect(await page.evaluate(() => ({ y: window.scrollY, focus: document.activeElement === document.body }))).toEqual({ y: 0, focus: true });
+  }
+});
+
 test('saving, the default and a refused save keep the owner on the same tab and place', async ({ page }) => {
   const model = 'Local model name (as in ollama list)';
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -240,5 +256,53 @@ test('asks before a tab change drops unsaved text: Stay keeps it, Discard moves 
   await dialog.getByRole('button', { name: 'Discard' }).click();
   await expect(page).toHaveURL(/tab=files$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Run files' })).toBeFocused();
+  expect(fileApi()).not.toHaveProperty('scanIntervalMs');
+});
+
+test('asks before browser Back or Forward drops unsaved text: Stay keeps the text and the history place, Discard moves', async ({ page }) => {
+  const interval = 'External run scan interval (ms)';
+  const dialog = page.getByRole('dialog', { name: 'Discard unsaved changes in External run scan interval?' });
+  const place = () => page.evaluate(() => ({ url: location.search, index: window.navigation.currentEntry?.index, length: history.length }));
+  await page.goto('/settings?tab=live');
+  await page.getByRole('link', { name: 'External runs' }).click();
+  await expect(page).toHaveURL(/tab=external$/);
+  await page.getByRole('link', { name: 'Live view' }).click();
+  await expect(page).toHaveURL(/tab=live$/);
+
+  // Nothing typed: Back works as before, without a question.
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=external$/);
+  await expect(dialog).toBeHidden();
+
+  await page.getByLabel(interval).fill('9000');
+  const before = await place();
+  expect(before).toMatchObject({ url: '?tab=external', index: 1 });
+
+  // Back: the same question as for a tab link; Stay keeps the text, the history place and the focus in the field.
+  await page.getByLabel(interval).focus();
+  await page.evaluate(() => history.back());
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Stay' })).toBeFocused();
+  await checkAxe(page);
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  expect(await place()).toEqual(before);
+  await expect(page.getByLabel(interval)).toHaveValue('9000');
+  await expect(page.getByLabel(interval)).toBeFocused();
+
+  // Forward asks too; Escape is Stay.
+  await page.evaluate(() => history.forward());
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(await place()).toEqual(before);
+  await expect(page.getByLabel(interval)).toHaveValue('9000');
+
+  // Discard completes the move Back asked for, and nothing was saved.
+  await page.evaluate(() => history.back());
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect(page).toHaveURL(/tab=live$/);
+  expect(await place()).toMatchObject({ url: '?tab=live', index: 0, length: before.length });
+  await expect(page.getByRole('heading', { level: 2, name: 'Live view' })).toBeFocused();
   expect(fileApi()).not.toHaveProperty('scanIntervalMs');
 });
