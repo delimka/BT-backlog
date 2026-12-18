@@ -47,6 +47,8 @@ describe('HelperControl', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Summarize with the local model' }));
     expect(await screen.findByText(/qwen2.5-coder:7b is writing: 5 of at most 512 tokens/)).toBeDefined();
     expect(screen.getByRole('progressbar').getAttribute('value')).toBe('5');
+    // Cancel stays disabled until the start transition settles; a click before that is ignored.
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(actions.cancelHelperAction).toHaveBeenCalledWith(3));
     answer = status(job({ state: 'failed', finishedAt: new Date().toISOString(), error: { code: 'cancelled', message: 'Cancelled by the owner.' } }));
