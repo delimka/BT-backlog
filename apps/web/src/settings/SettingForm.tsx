@@ -56,7 +56,7 @@ export function SettingForm({ setting, action }: { setting: ApiSetting; action: 
       <div className="form-actions">
         <SubmitButton pendingText="Saving…" nameSuffix={setting.label}>Save</SubmitButton>
         {setting.source === 'file' ? (
-          <button type="submit" name="reset" value="1" className="button-quiet" aria-label={`Use default: ${setting.label}`}>
+          <button type="submit" name="useDefault" value="1" className="button-quiet" aria-label={`Use default: ${setting.label}`}>
             Use default
           </button>
         ) : null}

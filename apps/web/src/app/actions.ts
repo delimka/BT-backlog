@@ -70,7 +70,8 @@ export async function cancelProjectAction(projectId: string): Promise<void> {
 
 /** Saves one run-time setting, or with the "Use start value" button sets it back to its start value. */
 export async function saveSettingAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
-  const reset = text(formData, 'reset') === '1';
+  // Not named "reset": a control with that name would hide the form's reset(), which React calls after every action.
+  const reset = text(formData, 'useDefault') === '1';
   const submitted = { value: text(formData, 'value') };
   const result = await saveSetting(key, reset ? null : submitted.value);
   if (!result.ok) {

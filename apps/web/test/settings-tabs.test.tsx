@@ -186,3 +186,11 @@ describe('SettingsTabs', () => {
     expect(leave()).toBe(true);
   });
 });
+
+describe('SettingForm', () => {
+  it('keeps the form\'s reset() usable when Use default is shown, as React resets the form after every save', () => {
+    const { container } = render(<SettingForm setting={{ ...setting('pollIntervalMs', 'Polling', 900), source: 'file' }} action={vi.fn<FormAction>()} />);
+    expect(screen.getByRole('button', { name: 'Use default: Polling' })).toBeTruthy();
+    expect(typeof container.querySelector('form')?.reset).toBe('function');
+  });
+});
