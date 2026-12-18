@@ -134,6 +134,15 @@ file by hand; either way the next use takes the new value without a restart, and
 recorded with who made it and when. The others apply after a restart; the page shows them read-only with where to
 change them. Secrets are never shown.
 
+### Local model helper
+
+I also use a small model in [Ollama](https://ollama.com) on the same PC for two drafts: a short summary of a
+finished run, and a draft of a task's handoff from its latest run. It is off by default. To try it, run
+`ollama pull qwen2.5-coder:7b` and set `api.helperEnabled` to `true` on the Settings page. The model only sees what
+the database already holds, and a handoff draft is saved only when I save it in the handoff form. On my laptop
+(RTX 3060, 6 GB) the first summary takes about 18 seconds with the model load, later ones 5 to 15 seconds. Setup,
+limits and the error messages are in [`docs/settings.md`](docs/settings.md#local-model-helper).
+
 ## Import the studio's task files
 
 ```sh
