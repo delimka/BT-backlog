@@ -117,7 +117,7 @@ describe('SettingsTabs', () => {
     render(<SettingsTabs tabs={tabs} current="runs"><p>panel</p></SettingsTabs>);
     expect(screen.getByRole('navigation', { name: 'Settings sections' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Runs' }).getAttribute('aria-current')).toBe('page');
-    const local = screen.getByRole('link', { name: 'Local model, 1 needs attention' });
+    const local = screen.getByRole('link', { name: /^Local model ?, 1 needs attention$/ });
     expect(local.getAttribute('aria-current')).toBeNull();
   });
 
@@ -131,7 +131,7 @@ describe('SettingsTabs', () => {
     );
     fireEvent.change(screen.getByLabelText('Polling'), { target: { value: 'x' } });
     await act(() => { fireEvent.click(screen.getByRole('button', { name: 'Save: Polling' })); return Promise.resolve(); });
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Runs, 1 needs attention' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Runs ?, 1 needs attention$/ })).toBeTruthy());
     answer = { status: 'saved', errors: {}, message: 'Saved.', values: {} };
     fireEvent.change(screen.getByLabelText('Polling'), { target: { value: '500' } });
     await act(() => { fireEvent.click(screen.getByRole('button', { name: 'Save: Polling' })); return Promise.resolve(); });

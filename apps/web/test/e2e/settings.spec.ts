@@ -25,6 +25,8 @@ const TABS = [
   { id: 'web', label: 'Web app' },
   { id: 'server', label: 'Server and database' },
 ];
+/** A tab link with its marker; Chromium puts a space before the comma, as the marker is its own flex item. */
+const marked = (label: string, count: number) => new RegExp(`^${label} ?, ${count} needs? attention$`);
 let server: Awaited<ReturnType<typeof startBrowserApi>>;
 let started: { id: string; runDirectory: string } | undefined;
 
@@ -73,7 +75,7 @@ test('lists every setting, saves a run-time value into the file with who and whe
   await expect(page.getByRole('alert', { name: 'Fix the following and try again:' })).toContainText('must be a whole number from 1 to 100');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   // The error marks its tab, with a count in words, without a reload.
-  await expect(page.getByRole('link', { name: 'Runs, 1 needs attention' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: marked('Runs', 1) })).toHaveAttribute('aria-current', 'page');
   await checkAxe(page);
 
   await field.fill('70');
@@ -117,7 +119,7 @@ test('lists every setting, saves a run-time value into the file with who and whe
   await page.getByRole('link', { name: 'Live view' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Live view' })).toBeFocused();
   await expect(problem).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Runs, 1 needs attention' })).toBeVisible();
+  await expect(page.getByRole('link', { name: marked('Runs', 1) })).toBeVisible();
   await checkAxe(page);
   writeFileSync(server.configFile, JSON.stringify({ api: { runTimeoutSeconds: 60 } }));
 });
@@ -176,6 +178,7 @@ test('saving, the default and a refused save keep the owner on the same tab and 
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(5);
   expect(fileApi()).toMatchObject({ helperModel: 'qwen-tabs-test' });
 
+  await expect(page.getByRole('button', { name: `Save: ${model}` })).toBeEnabled();
   await page.getByRole('button', { name: `Use default: ${model}` }).click();
   await expect(form).toContainText('Back to the default.');
   await expect(page).toHaveURL(/\/settings\?tab=local$/);
@@ -188,7 +191,7 @@ test('saving, the default and a refused save keep the owner on the same tab and 
   await expect(form.getByRole('alert')).toContainText('Not saved.');
   await expect(form.getByRole('alert')).toContainText('first: api.helperTimeoutMs');
   await expect(page.getByRole('alert').filter({ hasText: 'The configuration file is invalid.' })).toContainText('api.helperTimeoutMs');
-  await expect(page.getByRole('link', { name: 'Local model, 1 needs attention' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: marked('Local model', 1) })).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/\/settings\?tab=local$/);
   await expect(page.getByLabel(model, { exact: true })).toHaveValue('qwen-refused');
   await checkAxe(page);
