@@ -780,9 +780,10 @@ main:has(.settings-page) {
   margin-top: var(--space-lg);
 }
 
+.settings-panel h3,
 .settings-panel h4 {
   font-size: var(--text-body);
-  margin: var(--space-md) 0 var(--space-sm);
+  margin: var(--space-lg) 0 var(--space-sm);
 }
 
 .settings-grid {
