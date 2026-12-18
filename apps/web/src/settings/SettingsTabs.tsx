@@ -128,14 +128,11 @@ export function SettingsTabs({ tabs, current, children }: { tabs: readonly TabLi
             const count = active ? new Set([...tab.flagged, ...errorKeys]).size : tab.flagged.length;
             return (
               <li key={tab.id}>
-                <Link id={`settings-tab-${tab.id}`} href={tab.href} aria-current={active ? 'page' : undefined} onClick={(event) => choose(event, tab)}>
+                <Link id={`settings-tab-${tab.id}`} href={tab.href} aria-current={active ? 'page' : undefined} onClick={(event) => choose(event, tab)}
+                  // The name starts with the visible label; the count is said in words, not only shown as a number.
+                  aria-label={count === 0 ? undefined : `${tab.label}, ${attentionText(count)}`}>
                   {tab.label}
-                  {count === 0 ? null : (
-                    <span className="tab-marker">
-                      <span aria-hidden="true">{count}</span>
-                      <span className="visually-hidden">, {attentionText(count)}</span>
-                    </span>
-                  )}
+                  {count === 0 ? null : <span className="tab-marker" aria-hidden="true">{count}</span>}
                 </Link>
               </li>
             );

@@ -162,12 +162,12 @@ test('saving, the default and a refused save keep the owner on the same tab and 
   const model = 'Local model name (as in ollama list)';
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto('/settings?tab=local');
-  const form = page.locator('form', { has: page.getByLabel(model) });
+  const form = page.locator('form', { has: page.getByLabel(model, { exact: true }) });
   await form.scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 150));
   const before = await page.evaluate(() => window.scrollY);
   expect(before).toBeGreaterThan(0);
-  await page.getByLabel(model).fill('qwen-tabs-test');
+  await page.getByLabel(model, { exact: true }).fill('qwen-tabs-test');
   await page.getByRole('button', { name: `Save: ${model}` }).click();
   await expect(form).toContainText('Saved. It applies from its next use, without a restart.');
   await expect(form).toContainText('Now: qwen-tabs-test, set in the file.');
@@ -183,14 +183,14 @@ test('saving, the default and a refused save keep the owner on the same tab and 
 
   // The file breaks after the page loaded: the save is refused (409) on this tab, and the alert above the tabs says why.
   writeFileSync(server.configFile, '{ "api": { "helperTimeoutMs": 5 } }');
-  await page.getByLabel(model).fill('qwen-refused');
+  await page.getByLabel(model, { exact: true }).fill('qwen-refused');
   await page.getByRole('button', { name: `Save: ${model}` }).click();
   await expect(form.getByRole('alert')).toContainText('Not saved.');
   await expect(form.getByRole('alert')).toContainText('first: api.helperTimeoutMs');
   await expect(page.getByRole('alert').filter({ hasText: 'The configuration file is invalid.' })).toContainText('api.helperTimeoutMs');
   await expect(page.getByRole('link', { name: 'Local model, 1 needs attention' })).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/\/settings\?tab=local$/);
-  await expect(page.getByLabel(model)).toHaveValue('qwen-refused');
+  await expect(page.getByLabel(model, { exact: true })).toHaveValue('qwen-refused');
   await checkAxe(page);
   writeFileSync(server.configFile, JSON.stringify({ api: { runTimeoutSeconds: 60 } }));
 });
