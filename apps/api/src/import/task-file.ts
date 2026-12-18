@@ -1,4 +1,5 @@
 import { TASK_PRIORITIES, TASK_STATUSES, type Role, type TaskPriority, type TaskStatus } from '../database/vocabulary';
+import { normaliseHandoffText } from '../handoffs/handoff-text';
 import { ROLES } from '../tasks/tasks.input';
 
 /**
@@ -252,7 +253,7 @@ export function parseHandoff(
 
   for (const item of items) {
     const [first = '', ...rest] = item.lines;
-    const text = [first, ...dedent(rest, item.width)].join('\n').trim();
+    const text = normaliseHandoffText([first, ...dedent(rest, item.width)].join('\n'));
     if (text !== '') values[item.field].push(text);
   }
   shape.unlabelled += extra;

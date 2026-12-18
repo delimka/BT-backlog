@@ -88,8 +88,16 @@ describe('readRunTaskFile', () => {
     });
   });
 
+  it('drops spaces and tabs at line ends of handoff values, as the export does', () => {
+    const text = withHandoff(
+      '## Handoff\n\n- **Done:** API \t\n  then tests  \n\t\n  then docs\n- **In progress:**\t\n- **Next steps:** UI\n- **How to verify:** pnpm test\n' +
+        '- **Open questions / blockers:**\n- **Last updated:** 2026-12-15 by claude\n',
+    );
+    expect(readRunTaskFile(text).handoff).toEqual({ done: 'API\nthen tests\n\nthen docs', inProgress: '', nextSteps: 'UI', howToVerify: 'pnpm test', openQuestions: '' });
+  });
+
   it.each([
-    ['no handoff section', '## Notes\n\nNothing here.\n', /no "## Handoff" section/],
+    ['no handoff section','## Notes\n\nNothing here.\n', /no "## Handoff" section/],
     ['a missing label', '## Handoff\n\n- **Done:** API\n- **Next steps:** UI\n- **How to verify:** x\n- **Open questions:**\n', /label missing: "In progress"/],
     ['a repeated label', '## Handoff\n\n- **Done:** A\n- **Done:** B\n- **In progress:**\n- **Next steps:**\n- **How to verify:**\n- **Open questions:**\n', /"Done" label appears 2 times/],
     ['text without a label', '## Handoff\n\nI rewrote everything as prose.\n', /no template label/],

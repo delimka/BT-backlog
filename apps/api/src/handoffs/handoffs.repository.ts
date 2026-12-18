@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import type { Database, Handoff, HandoffVersion } from '../database/schema';
+import { normaliseHandoffText } from './handoff-text';
 
 export interface HandoffInput {
   done: string;
@@ -15,8 +16,9 @@ export type HandoffFields = Omit<HandoffInput, 'updatedBy'>;
 /** The five text fields of a handoff, in template order. */
 export const HANDOFF_FIELDS: readonly (keyof HandoffFields)[] = ['done', 'inProgress', 'nextSteps', 'howToVerify', 'openQuestions'];
 
+/** Equal under the task file's text rule (`normaliseHandoffText`): spaces and tabs at line ends do not count. */
 export function sameHandoff(a: HandoffFields, b: HandoffFields): boolean {
-  return HANDOFF_FIELDS.every((field) => a[field] === b[field]);
+  return HANDOFF_FIELDS.every((field) => normaliseHandoffText(a[field]) === normaliseHandoffText(b[field]));
 }
 
 /**

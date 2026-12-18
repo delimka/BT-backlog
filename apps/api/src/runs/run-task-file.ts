@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { Handoff, Task } from '../database/schema';
 import type { Provider, TaskStatus } from '../database/vocabulary';
+import { normaliseHandoffText } from '../handoffs/handoff-text';
 import { HANDOFF_FIELDS, type HandoffFields } from '../handoffs/handoffs.repository';
 import { parseTaskFile, type HandoffField } from '../import/task-file';
 
@@ -19,10 +20,13 @@ const LABELS: Readonly<Record<HandoffField, string>> = {
   openQuestions: 'Open questions / blockers',
 };
 
-/** Continuation lines of a list item are indented by the marker's width (`- `); blank lines stay empty. */
+/**
+ * Continuation lines of a list item are indented by the marker's width (`- `); blank lines stay empty. The value is
+ * written under the same rule the parser applies (`normaliseHandoffText`), so reading the file back gives it unchanged.
+ */
 function listItem(label: string, value: string): string[] {
-  const [first = '', ...rest] = value.trim().split(/\r?\n/);
-  return [`- **${label}:** ${first}`.trimEnd(), ...rest.map((line) => (line.trim() === '' ? '' : `  ${line.trimEnd()}`))];
+  const [first = '', ...rest] = normaliseHandoffText(value).split('\n');
+  return [`- **${label}:** ${first}`.trimEnd(), ...rest.map((line) => (line.trim() === '' ? '' : `  ${line}`))];
 }
 
 /** One line: a front matter value or heading cannot hold a line break. */

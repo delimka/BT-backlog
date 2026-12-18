@@ -193,6 +193,37 @@ describe('handoff round trip (task 008)', () => {
     expect(await listHandoffHistory(testDb.db, task.id)).toHaveLength(2);
   });
 
+  it('keeps a stored handoff with spaces and tabs at line ends when only the status line of its file changes', async () => {
+    // QA 008 L3: the export dropped spaces and tabs at line ends and the parser kept them, so the first rewrite of
+    // the file (the runtime's status line) stored the same handoff again with a history row.
+    const created = await createTask(testDb.db, { projectId, title: 'Line ends', department: 'product-engineering', role: 'developer' });
+    await saveHandoff(testDb.db, created.id, {
+      done: 'Model  \n\n- abc123 schema\t',
+      inProgress: 'API \t',
+      nextSteps: 'First\t \nthen second  ',
+      howToVerify: 'pnpm test',
+      openQuestions: '',
+      updatedBy: 'import',
+    });
+    const task = (await getTask(testDb.db, created.id))!;
+    const text = taskFileText(task, 'claude', await getHandoff(testDb.db, task.id));
+    const taskFile = join(folder, 'line-ends-task.md');
+    const events = join(folder, 'line-ends.jsonl');
+    writeFileSync(taskFile, text);
+    writeFileSync(events, line(1, 'run.started') + line(2, 'attempt.started', { provider: 'codex', attempt: 1 }));
+    const runId = await runWithFile('', events, taskFile, task.id);
+    await recordTaskFile(testDb.db, runId, digest(text));
+    const shared = worker();
+
+    writeFileSync(taskFile, text.replace('provider: claude', 'provider: codex').replace('status: in_progress', 'status: waiting_for_quota'));
+    await shared.poll();
+    await shared.poll();
+
+    expect(await getHandoff(testDb.db, task.id)).toMatchObject({ done: 'Model  \n\n- abc123 schema\t', updatedBy: 'import' });
+    expect(await listHandoffHistory(testDb.db, task.id)).toEqual([]);
+    expect((await getRun(testDb.db, runId))?.warnings).toEqual([]);
+  });
+
   it('never stores an emptied handoff over a stored one, and says so', async () => {
     const { task, text } = await exportedTask('Emptied');
     const taskFile = join(folder, 'emptied-task.md');
