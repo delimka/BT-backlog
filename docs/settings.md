@@ -123,7 +123,8 @@ One request runs at a time; the page shows its progress and can cancel it. The f
 loads the model, which can take tens of seconds. The page tells apart: Ollama not reachable, the model not
 installed, the time limit (`api.helperTimeoutMs`), a cancel, and an answer that is not what was asked for.
 `api.helperUrl` must point at this computer (`localhost`, `127.0.0.1` or `[::1]`); another address is refused
-unless `api.helperAllowRemote` is `true`, because run data would leave the computer. Keep `api.helperContextTokens`
+unless `api.helperAllowRemote` is `true`, because run data would leave the computer. A redirect from that address
+is refused, not followed. Keep `api.helperContextTokens`
 at the default unless a measured need appears: a larger context needs more video memory and runs slower when it
 spills to the processor.
 
